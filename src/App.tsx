@@ -1362,6 +1362,7 @@ export default function App() {
         setOrders(prev => [data, ...prev]);
         setSelectedItems({});
         setSpecialInstructions('');
+        setUpiReference('');
         setShowCheckoutModal(false);
         setConfirmedQuote(null);
         setSelectedOrderForTracking(data);
@@ -1396,7 +1397,9 @@ export default function App() {
       cartItems: buildCartItems(),
       couponCode: appliedCoupon,
       status: 'Placed',
-      paymentMethod: cashfreeDetails ? `${paymentMethod} (Txn: ${cashfreeDetails.orderId})` : paymentMethod,
+      paymentMethod: cashfreeDetails
+        ? `${paymentMethod} (Txn: ${cashfreeDetails.orderId})`
+        : (paymentMethod === 'UPI' && upiReference.trim() ? `UPI (Ref: ${upiReference.trim()})` : paymentMethod),
       specialInstructions,
       createdAt: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     };
@@ -1831,6 +1834,12 @@ export default function App() {
 
   const [showAddMoney, setShowAddMoney] = useState(false);
   const [addMoneyAmount, setAddMoneyAmount] = useState('');
+
+  // The reference number a UPI app shows after a successful payment. Money paid straight
+  // to the shop's own UPI never passes through PressGo, so nothing here can know it
+  // happened — this is the customer handing over the one thing that lets the shop find
+  // it on their statement instead of taking their word for it.
+  const [upiReference, setUpiReference] = useState('');
   const [showWalletHistory, setShowWalletHistory] = useState(false);
   const [walletTransactions, setWalletTransactions] = useState<{ id: string, type: 'credit' | 'debit', amount: number, description: string, createdAt: string }[]>([]);
 
@@ -4716,6 +4725,30 @@ export default function App() {
                         an error, use the Copy button above instead.
                       </p>
 
+                      {/* The step customers miss. Paying in another app does not place the
+                          order — the money goes straight to the shop and PressGo never
+                          sees it, so nothing here can know it happened. Somebody who pays
+                          and then closes the page has paid for an order that does not
+                          exist. Saying so, and asking for the reference, turns an
+                          invisible step into an obvious one and gives the shop something
+                          to check against their statement. */}
+                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-col gap-2">
+                        <p className="text-[11px] font-bold text-amber-900 leading-snug">
+                          Paying does not place your order. Come back here afterwards and tap
+                          Confirm &amp; Submit Order, or the shop will never see it.
+                        </p>
+                        <input
+                          value={upiReference}
+                          onChange={e => setUpiReference(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 24))}
+                          placeholder="UPI reference number (optional)"
+                          className="bg-white border border-amber-300 rounded-lg px-2.5 py-2 text-xs text-gray-900 outline-none focus:border-amber-500"
+                        />
+                        <p className="text-[11px] text-amber-900/75 leading-snug">
+                          Your UPI app shows this after paying. Adding it here lets the shop
+                          find your payment straight away.
+                        </p>
+                      </div>
+
                       {upiDetails.id && (
                         <details className="bg-gray-50 rounded-xl px-3 py-2">
                           <summary className="text-[11px] font-bold text-gray-700 cursor-pointer">Paying from another phone? Show QR code</summary>
@@ -4785,7 +4818,7 @@ export default function App() {
                     disabled={isSubmittingOrder}
                     className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 disabled:pointer-events-none text-white font-bold py-3 rounded-xl text-xs tracking-wider uppercase text-center mt-2 shadow-md active:translate-y-0.5"
                   >
-                    {isSubmittingOrder ? 'Processing…' : 'Confirm & Submit Order'}
+                    {isSubmittingOrder ? 'Processing…' : paymentMethod === 'UPI' ? 'I have paid — place my order' : 'Confirm & Submit Order'}
                   </button>
                 </div>
               </div>
