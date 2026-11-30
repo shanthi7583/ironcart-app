@@ -119,6 +119,22 @@ const whatsappLink = (o: Order) => {
   return `https://wa.me/91${o.customerPhone}?text=${encodeURIComponent(compose(o))}`;
 };
 
+// A UPI intent needs the payee's address AND their name — NPCI treats both as
+// mandatory, and an app handed only an address will happily resolve it, show whose it
+// is, and then refuse to pay.
+//
+// Which is what happened. The QR's URL dropped the UPI string into a `data=` parameter
+// without encoding it, so the & before `pn` ended that parameter and handed pn and cu to
+// the QR service as settings of its own. Every code the shop ever showed a customer
+// carried the address alone. The address looked right, the name came back right, and the
+// payment failed with "something went wrong" — the hardest kind of bug to see, because
+// the part you can check is the part that works.
+const upiPayUri = (vpa: string, payee = 'PressGo') =>
+  `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(payee)}&cu=INR`;
+
+const upiQrSrc = (vpa: string, size: number) =>
+  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa))}`;
+
 // The number written on a physical bag tag. ORD-481920 collected in three bags is
 // tagged 481920-1, 481920-2, 481920-3: the stem says whose it is, the suffix says
 // which of their bags, and nothing has to be stored or kept in sync because both come
@@ -4594,7 +4610,7 @@ export default function App() {
                         {upiDetails.id && (
                           <div className="bg-white p-1 rounded shrink-0">
                             <img 
-                              src={`https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=upi://pay?pa=${upiDetails.id}&pn=PressGo&cu=INR`} 
+                              src={upiQrSrc(upiDetails.id, 90)} 
                               alt="UPI QR Code" 
                               className="w-16 h-16 object-contain"
                             />
@@ -4613,7 +4629,7 @@ export default function App() {
                       </div>
 
                       <a 
-                        href={`upi://pay?pa=${upiDetails.id}&pn=PressGo&cu=INR`} 
+                        href={upiPayUri(upiDetails.id)} 
                         className="w-full bg-gray-50 hover:bg-gray-200 text-center text-gray-900 py-2 rounded-lg font-bold border border-gray-200 transition-colors mt-2"
                       >
                         Click to Open UPI App
@@ -5274,7 +5290,7 @@ export default function App() {
                       <div className="mt-2 flex gap-4 items-start">
                         <div className="bg-white p-2 rounded-lg">
                           <img 
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=upi://pay?pa=${upiDetails.id}&pn=PressGo&cu=INR`} 
+                            src={upiQrSrc(upiDetails.id, 100)} 
                             alt="Live QR Preview" 
                             className="w-[100px] h-[100px]"
                           />
