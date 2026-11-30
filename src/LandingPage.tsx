@@ -17,9 +17,11 @@ const HERO_IMAGES = [
 
 const SERVICES = [
   {
-    name: 'Steam Ironing',
+    // Hand ironing, not steam. The shop runs a hand iron; naming equipment it does not
+    // own is a promise somebody eventually holds it to.
+    name: 'Hand Ironing',
     img: '/img-steam-ironing-blue.jpg',
-    desc: 'Fabric-safe steam pressing for crisp, wrinkle-free clothes — no burns, no shine, just a clean finish.'
+    desc: 'Every piece pressed by hand for crisp, wrinkle-free clothes — no burns, no shine, just a clean finish.'
   },
   {
     name: 'Dry Cleaning',

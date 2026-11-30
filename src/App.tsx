@@ -237,8 +237,11 @@ const FALLBACK_CATEGORY_IMAGE = '/img-category-premium.jpg';
 const LOGIN_HERO_SLIDES = [
   {
     img: '/img-steam-ironing-blue.jpg',
-    title: 'Steam-Pressed to Perfection',
-    subtitle: 'Fabric-safe steam care — no burns, no shine, just crisp results.'
+    // Hand-ironed, not steam-pressed. The shop runs a hand iron, and a claim about
+    // equipment it does not own is the kind a customer only checks when something has
+    // already gone wrong.
+    title: 'Pressed by hand, properly',
+    subtitle: 'Every piece ironed by hand — no burns, no shine, just crisp results.'
   },
   {
     img: '/img-doorstep-pickup.jpg',
@@ -294,7 +297,10 @@ export default function App() {
     { name: 'Premium', img: '/img-category-premium.jpg', cat: 'Premium' },
     { name: 'Home', img: '/img-household-linens.jpg', cat: 'Household' }
   ];
-  const [flashOffers, setFlashOffers] = useState<{name: string, img: string, cat: string}[]>(DEFAULT_OFFERS);
+  // Kept because the admin screen still writes it and the database still carries it, but
+  // the home page no longer reads it: those tiles are built from the catalogue's real
+  // categories now, so they cannot point at a category that has been renamed away.
+  const [, setFlashOffers] = useState<{name: string, img: string, cat: string}[]>(DEFAULT_OFFERS);
   const [editingOffers, setEditingOffers] = useState<{name: string, img: string, cat: string}[]>(DEFAULT_OFFERS);
 
   const DEFAULT_FESTIVE_OFFER = {
@@ -2971,10 +2977,10 @@ export default function App() {
                       {customerActiveTab === 'home' && (
                         <div className="flex flex-col gap-4">
                           
-                          {/* Top Scrolling Marquee */}
-                          <div className="bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-[11px] font-extrabold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 shadow-sm">
-                            <span className="animate-pulse">⚡ FLASH OFFER: Get 35% off on Gold Prime subscription this week!</span>
-                          </div>
+                          {/* The flash strip advertised 35% off a Prime subscription that
+                              has been switched off for as long as anyone can remember. An
+                              offer nobody can accept is worse than no offer: the customer
+                              goes looking for it, fails, and trusts the next price less. */}
 
                           {/* Asks for a backup email while phone sign-in still works. The
                               fallback matches on an email already on file, so anyone without
@@ -3052,11 +3058,21 @@ export default function App() {
                               ))}
                             </div>
                             <div className="relative z-10 px-5 w-full">
-                              <h4 className="font-display italic font-bold text-xl text-white drop-shadow-md">Premium Garment Pressing</h4>
-                              <p className="text-[13px] text-white/95 mt-1.5 max-w-[220px] leading-relaxed drop-shadow-md">
-                                Get {Math.round(pricingRules.welcomePercent * 100)}% off your first order of ₹{pricingRules.welcomeMinOrder} or more. Professional steam care from ₹10/item.
+                              {/* This said "Get 0% off your first order" once the welcome
+                                  discount was turned off, which reads as a joke at the
+                                  customer's expense. The discount line now appears only
+                                  while there is a discount. It also promised steam care —
+                                  the shop irons by hand, and claiming otherwise is a
+                                  complaint waiting at the door. */}
+                              <h4 className="font-display italic font-bold text-xl text-white drop-shadow-md">Hand-ironed, collected and returned</h4>
+                              <p className="text-[13px] text-white/95 mt-1.5 max-w-[230px] leading-relaxed drop-shadow-md">
+                                {pricingRules.welcomePercent > 0
+                                  ? `Get ${Math.round(pricingRules.welcomePercent * 100)}% off your first order of ₹${pricingRules.welcomeMinOrder} or more.`
+                                  : 'Pickup and delivery to your door, at the shop’s own prices.'}
                               </p>
-                              <span className="inline-block bg-white text-blue-600 text-[11px] font-bold px-2.5 py-1 rounded-full mt-3 shadow-sm">Applied automatically at checkout</span>
+                              {pricingRules.welcomePercent > 0 && (
+                                <span className="inline-block bg-white text-blue-600 text-[11px] font-bold px-2.5 py-1 rounded-full mt-3 shadow-sm">Applied automatically at checkout</span>
+                              )}
                             </div>
                           </div>
 
@@ -3230,34 +3246,49 @@ export default function App() {
                           >
                             <img
                               src="/img-service-dry-cleaning.jpg"
-                              alt="Steam Ironing"
+                              alt="Hand ironing"
                               className="size-20 rounded-xl object-cover shrink-0 border border-gray-100 shadow-sm"
                               style={{ filter: 'saturate(1.15) contrast(1.05)' }}
                             />
                             <div className="text-left flex-1 min-w-0">
-                              <h4 className="font-display text-sm font-semibold text-gray-950 tracking-wide">Professional Steam Press</h4>
-                              <p className="text-[11px] text-gray-500 leading-normal mt-0.5">We use high-temperature steam vacuum tables for premium garment care.</p>
+                              {/* Claimed high-temperature steam vacuum tables, which the
+                                  shop does not have. It irons by hand, which is worth
+                                  saying plainly rather than dressing up as equipment. */}
+                              <h4 className="font-display text-sm font-semibold text-gray-950 tracking-wide">Ironed by hand</h4>
+                              <p className="text-[11px] text-gray-500 leading-normal mt-0.5">Every piece pressed individually, fabric by fabric.</p>
                             </div>
                           </div>
 
-                          {/* Flash Images - Quick Book */}
-                          <div className="mt-2 mb-4 animate-slide-up stagger-5">
-                            <h4 className="text-xs font-bold text-gray-900 mb-2 pl-1">Quick Book by Category</h4>
-                            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide -mx-2 px-2">
-                              {flashOffers.map(f => (
-                                <button 
-                                  key={f.name}
-                                  onClick={() => { setActiveCategory(f.cat); setCustomerActiveTab('order'); }}
-                                  className="relative shrink-0 size-24 rounded-2xl overflow-hidden shadow-md active:scale-95 transition-all"
-                                >
-                                  <img src={f.img} className="w-full h-full object-cover" />
-                                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                                    <span className="text-[12px] font-bold text-white tracking-wider">{f.name}</span>
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                          {/* Shortcuts into the catalogue's own categories, and shown only
+                              where there is more than one to choose between. They used to
+                              be four fixed tiles — Everyday, Party Wear, Premium, Home —
+                              pointing at category names the catalogue no longer has, so
+                              every one of them opened an empty list. Reading the real
+                              categories means they cannot go stale again, and a shop with a
+                              single list is not asked to pick from it. */}
+                          {(() => {
+                            const cats = Array.from(new Set(priceList.filter(p => p.serviceType === selectedService).map(p => p.category)));
+                            if (cats.length < 2) return null;
+                            return (
+                              <div className="mt-2 mb-4 animate-slide-up stagger-5">
+                                <h4 className="text-xs font-bold text-gray-900 mb-2 pl-1">Quick Book by Category</h4>
+                                <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide -mx-2 px-2">
+                                  {cats.map(cat => (
+                                    <button
+                                      key={cat}
+                                      onClick={() => { setActiveCategory(cat); setCustomerActiveTab('order'); }}
+                                      className="relative shrink-0 size-24 rounded-2xl overflow-hidden shadow-md active:scale-95 transition-all"
+                                    >
+                                      <img src={CATEGORY_IMAGES[cat] || FALLBACK_CATEGORY_IMAGE} className="w-full h-full object-cover" />
+                                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center px-1">
+                                        <span className="text-[12px] font-bold text-white tracking-wide text-center leading-tight">{cat}</span>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           {/* Quick Tracker shortcut */}
                           {orders.filter(o => o.customerPhone === currentCustomer.phone).length > 0 && (
@@ -3350,7 +3381,13 @@ export default function App() {
                                 alt="Referral code QR"
                                 className="size-[110px] rounded-lg border border-gray-200"
                               />
-                              <span className="text-[11px] text-gray-500 mt-2">Let a friend scan this to grab your code</span>
+                              {/* "Grab your code" read as though the friend were collecting
+                                  something for themselves. They are not: the reward is
+                                  yours, and only once their first order is delivered. */}
+                              <span className="text-[11px] text-gray-500 mt-2 text-center leading-snug">
+                                Your friend scans this to sign up with your code.<br />
+                                You get ₹25 once their first order is delivered.
+                              </span>
                             </div>
                           </div>
                           
@@ -4137,8 +4174,8 @@ export default function App() {
                                   { q: "Pricing & Scheduling", a: "Pricing is transparently listed on the 'Price List' page. You can choose any pickup date and time slot from the scheduling panel during booking." },
                                   { q: "Delivery details", a: "Standard delivery is completed within 24-48 hours. Pickup and delivery are completely free for all orders above ₹150." },
                                   { q: "Cancellations & Rescheduling", a: "You can cancel any placed order directly from 'My Orders' before it is picked up by our rider. Rescheduling is also supported." },
-                                  { q: "Garment Care guidelines", a: "We read fabric labels. Delicate fabrics are steam pressed on low temperatures, and household items are sanitized carefully." },
-                                  { q: "Wallet & Referral program", a: "Share your unique code in the 'Refer & Earn' tab. Once your friend completes their first order, you both get ₹50 added to your wallets!" }
+                                  { q: "Garment Care guidelines", a: "We read fabric labels. Everything is ironed by hand, delicate fabrics on a low heat, and household items are handled carefully." },
+                                  { q: "Wallet & Referral program", a: "Share your code from the 'Refer & Earn' tab. When the friend you invited has their first order delivered, ₹25 is added to your wallet. The reward goes to you, the one who referred them." }
                                 ].map((item, idx) => {
                                   const keyIndex = 40 + idx;
                                   return (
