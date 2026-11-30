@@ -1870,7 +1870,7 @@ app.patch('/api/orders/:id/status', authMiddleware, async (req, res) => {
     // endpoint to set an ETA, a rider contact or a bag count without advancing the
     // order, and messaging "your status is now: Placed" on each of those costs real
     // money and trains people to ignore the updates. Gating the referral reward on the
-    // same transition also stops a re-save of a delivered order crediting ₹50 twice.
+    // same transition also stops a re-save of a delivered order paying the referral twice.
     const statusChanged = status && status !== existing.status;
     if (!statusChanged) {
       return res.json(order);

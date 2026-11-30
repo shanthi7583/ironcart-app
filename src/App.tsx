@@ -3491,7 +3491,7 @@ export default function App() {
                               </div>
                               <div className="flex items-center gap-3 bg-gray-50/50 p-3 rounded-xl border border-gray-200/80">
                                 <div className="size-8 rounded-full bg-emerald-500/10 flex items-center justify-center font-black text-xs text-emerald-700">3</div>
-                                <p className="text-[11px] text-gray-700 leading-snug flex-1">You <strong className="text-emerald-700">both get ₹50</strong> in your wallet when their first order is delivered!</p>
+                                <p className="text-[11px] text-gray-700 leading-snug flex-1"><strong className="text-emerald-700">You get ₹25</strong> in your wallet when their first order is delivered. The reward is yours, for bringing them in.</p>
                               </div>
                             </div>
                           </div>
