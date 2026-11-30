@@ -29,13 +29,31 @@ const SERIF = "Georgia, 'Times New Roman', serif";
 const SHOP_PHONE = '99644 66253';
 const SITE = 'pressgo.co.in';
 
-// Headline rates only. A poster that lists eighteen items is a price board, and nobody
-// reads a price board from across the road.
-const HEADLINE_PRICES = [
-  ['Shirt, pant', '₹10'],
-  ['Saree', '₹50'],
-  ['Bed cover', '₹40'],
+// One starting price per service, read from the live catalogue so the wall can never
+// disagree with the app.
+//
+// It used to name garments instead — "Shirt ₹10", "Saree ₹50". That reads as if ten
+// rupees washes a shirt, when ten rupees irons one, washing is thirty and dry cleaning
+// a hundred and twenty-five. Somebody walks in expecting a ten-rupee wash and the shop
+// has an argument it never agreed to. A floor price per service cannot be misread the
+// same way.
+const SERVICE_LABELS = [
+  ['Ironing', 'Ironing'],
+  ['Laundry', 'Wash &amp; iron'],
+  ['Dry Cleaning', 'Dry cleaning'],
 ];
+
+async function startingPrices() {
+  const res = await fetch(`https://${SITE}/api/prices`);
+  if (!res.ok) throw new Error(`the catalogue answered ${res.status} — poster not written`);
+  const rows = (await res.json()).filter(r => r.category !== 'system');
+
+  return SERVICE_LABELS.map(([service, label]) => {
+    const prices = rows.filter(r => r.service_type === service).map(r => Number(r.price));
+    if (prices.length === 0) return null;   // a service the shop does not offer
+    return [label, `from ₹${Math.min(...prices)}`];
+  }).filter(Boolean);
+}
 
 const hanger = (scale, cx, cy, sw) => `
   <g transform="translate(${cx - 24 * scale}, ${cy - 20 * scale}) scale(${scale})" fill="none"
@@ -62,8 +80,8 @@ const TILE = QR + PAD * 2 + 150;
 const TILE_X = MID - TILE / 2;
 const TILE_Y = 1760;
 
-function poster() {
-  const priceRows = HEADLINE_PRICES.map(([item, price], i) => {
+function poster(prices) {
+  const priceRows = prices.map(([item, price], i) => {
     const y = 3900 + i * 150;
     return text(SAFE + 120, y, item, { size: 108, weight: 500, anchor: 'start', opacity: 0.92 }) +
       text(W - SAFE - 120, y, price, { size: 118, weight: 800, anchor: 'end' });
@@ -95,7 +113,7 @@ function poster() {
 
     <rect x="${SAFE}" y="3700" width="${W - SAFE * 2}" height="3" fill="#FFFFFF" opacity="0.25"/>
     ${priceRows}
-    ${text(MID, 4370, 'Dry cleaning and washing also available', { size: 76, weight: 500, opacity: 0.72 })}
+    ${text(MID, 4370, 'Full price list on the app · 18 items', { size: 76, weight: 500, opacity: 0.72 })}
 
     <rect x="${SAFE}" y="4530" width="${W - SAFE * 2}" height="3" fill="#FFFFFF" opacity="0.25"/>
     ${text(MID, 4740, SHOP_PHONE, { size: 200, weight: 800 })}
@@ -110,7 +128,10 @@ function poster() {
   const qrUri = `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
 
   const file = `${OUT}/shop-poster-a3.png`;
-  await sharp(Buffer.from(poster().replace('QR_DATA_URI', qrUri)))
+  const prices = await startingPrices();
+  console.log('from the live catalogue: ' + prices.map(([l, p]) => `${l} ${p}`).join(' · '));
+
+  await sharp(Buffer.from(poster(prices).replace('QR_DATA_URI', qrUri)))
     .png({ compressionLevel: 9 })
     .toFile(file);
 
