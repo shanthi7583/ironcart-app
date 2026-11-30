@@ -103,21 +103,60 @@ function front() {
 
 // --- back ------------------------------------------------------------------
 // His board, so the card earns a place on the fridge whether or not they ever scan it.
-const PRICES = [
-  ['Shirt, pant', '₹10'],
-  ['Kurta, pyjama, dress', '₹10'],
-  ['Ladies long top', '₹15'],
-  ['Saree', '₹50'],
-  ['Bed cover', '₹40'],
-  ['Suit pair', '₹100'],
+// The ironing rates people ask for most, read from the live catalogue at build time so
+// the card in someone's bag cannot contradict the app they order from. Named garments
+// here rather than a starting price per service: this card is read by somebody who
+// already uses the shop and wants to know what their own washing costs.
+const IRONING_ROWS = [
+  ['Shirt, pant', ['Shirt']],
+  ['Kurta, pyjama', ['Kurta & Pyjama']],
+  ['Ladies dress', ['Ladies Dress']],
+  ['Ladies long top', ['Ladies Long Top']],
+  ['Saree', ['Saree']],
+  ['Bed cover', ['Bed Cover']],
 ];
 
-function back() {
-  const rows = PRICES.map(([item, price], i) => {
+async function livePrices() {
+  const res = await fetch(`https://${SITE}/api/prices`);
+  if (!res.ok) throw new Error(`the catalogue answered ${res.status} — card not written`);
+  const rows = (await res.json()).filter(r => r.category !== 'system');
+
+  const priceOf = (name, service) => {
+    const hit = rows.find(r => r.item_name === name && r.service_type === service);
+    return hit ? Number(hit.price) : null;
+  };
+  const floorOf = (service) => {
+    const p = rows.filter(r => r.service_type === service).map(r => Number(r.price));
+    return p.length ? Math.min(...p) : null;
+  };
+
+  const listed = IRONING_ROWS
+    .map(([label, [item]]) => {
+      const price = priceOf(item, 'Ironing');
+      return price === null ? null : [label, `₹${price}`];
+    })
+    .filter(Boolean);
+
+  // What the other two services start at, so the card never says "ask for rates" —
+  // which is the line that makes somebody ring instead of ordering.
+  const wash = floorOf('Laundry');
+  const dry = floorOf('Dry Cleaning');
+  const footer = [
+    // &amp; not &: this string is dropped straight into SVG, and a bare ampersand is a
+    // parse error that kills the whole render.
+    wash !== null ? `Wash &amp; iron from ₹${wash}` : null,
+    dry !== null ? `Dry cleaning from ₹${dry}` : null,
+  ].filter(Boolean).join('  ·  ');
+
+  return { listed, footer };
+}
+
+function back({ listed, footer }) {
+  const rows = listed.map(([item, price], i) => {
     const y = 236 + i * 52;
     return text(SAFE, y, item, { size: 27, weight: 500, fill: '#1F2937', opacity: 0.9 }) +
       text(W - SAFE, y, price, { size: 28, weight: 800, fill: '#0E7490', anchor: 'end' }) +
-      (i < PRICES.length - 1
+      (i < listed.length - 1
         ? `<rect x="${SAFE}" y="${y + 16}" width="${W - SAFE * 2}" height="1.5" fill="#1F2937" opacity="0.1"/>`
         : '');
   }).join('');
@@ -127,9 +166,10 @@ function back() {
     <rect width="${W}" height="${H}" fill="#FFFFFF"/>
     <rect x="0" y="0" width="${W}" height="118" fill="url(#g)"/>
     ${hanger(1.7, SAFE + 18, 62, 2.6)}
-    ${text(SAFE + 54, 74, 'Ironing prices', { size: 38, weight: 700, family: SERIF })}
+    ${text(SAFE + 54, 74, 'Ironing, per piece', { size: 38, weight: 700, family: SERIF })}
     ${rows}
-    ${text(SAFE, H - SAFE - 4, 'Dry cleaning and washing also available · Ask for rates', { size: 21, weight: 500, fill: '#1F2937', opacity: 0.6 })}
+    ${text(SAFE, H - SAFE - 30, footer, { size: 22, weight: 600, fill: '#0E7490', opacity: 0.95 })}
+    ${text(SAFE, H - SAFE + 4, 'Full price list on the app', { size: 20, weight: 500, fill: '#1F2937', opacity: 0.55 })}
     ${text(W - SAFE, H - SAFE - 4, SHOP_PHONE, { size: 24, weight: 800, fill: '#0E7490', anchor: 'end' })}
   </svg>`;
 }
@@ -152,6 +192,8 @@ function back() {
   };
 
   await write('shop-card-front', front().replace('QR_DATA_URI', qrUri));
-  await write('shop-card-back', back());
+  const prices = await livePrices();
+  console.log('from the live catalogue: ' + prices.listed.map(([l, p]) => `${l} ${p}`).join(' · '));
+  await write('shop-card-back', back(prices));
   console.log(`\nTrim size ${TRIM_W}x${TRIM_H}px (3.5x2in). Tell the printer: 300dpi, 3mm bleed, double sided.`);
 })().catch(e => { console.error(e.message); process.exit(1); });
