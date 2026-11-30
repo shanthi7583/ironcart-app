@@ -1,0 +1,10 @@
+{
+  "name": "pressgo-brand-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Generators for the brand assets — social cards, the Reel, the app icon and the printed shop card. Kept out of the app on purpose: sharp is a large native dependency and has no business in a Vercel build.",
+  "type": "commonjs",
+  "dependencies": {
+    "sharp": "^0.34.4"
+  }
+}
