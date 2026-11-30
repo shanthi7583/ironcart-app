@@ -2407,7 +2407,18 @@ export default function App() {
                           <div key={order.id} className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex flex-col gap-3">
                             <div className="flex justify-between items-start">
                               <div>
-                                <span className="text-[12px] bg-indigo-500/20 text-indigo-400 px-2 py-0.5 rounded-full font-bold">{order.id}</span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[12px] bg-indigo-500/20 text-indigo-400 px-2 py-0.5 rounded-full font-bold">{order.id}</span>
+                                  {/* What the customer paid extra for, and by when it has
+                                      to be back. The rider card never showed it, so the
+                                      one order that had to be returned the same day looked
+                                      exactly like the one that had three. */}
+                                  {order.speed === 'Urgent' ? (
+                                    <span className="text-[11px] bg-red-500/20 text-red-700 px-2 py-0.5 rounded-full font-bold">URGENT · same day</span>
+                                  ) : order.speed === 'Express' ? (
+                                    <span className="text-[11px] bg-amber-500/25 text-amber-800 px-2 py-0.5 rounded-full font-bold">EXPRESS · next day</span>
+                                  ) : null}
+                                </div>
                                 <h4 className="font-semibold text-sm mt-1">{order.customerName}</h4>
                                 <div className="text-xs text-gray-500 mt-1 flex items-center gap-1">
                                   <Phone className="size-3" /> {order.customerPhone}
@@ -3542,7 +3553,7 @@ export default function App() {
                                   something nobody has named, and a promise nobody made
                                   is a complaint waiting to be had at the door. */}
                               {([
-                                { value: 'Normal' as const, label: 'Standard', when: 'Usual time', sub: 'No extra cost' },
+                                { value: 'Normal' as const, label: 'Standard', when: '2–3 days', sub: 'No extra cost' },
                                 { value: 'Express' as const, label: 'Express', when: 'Next day', sub: `+${Math.round(pricingRules.expressMarkup * 100)}%` },
                                 { value: 'Urgent' as const, label: 'Urgent', when: 'Same day', sub: `+${Math.round(pricingRules.urgentMarkup * 100)}%` }
                               ]).map(opt => (
@@ -4830,7 +4841,9 @@ export default function App() {
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-mono font-bold text-blue-700">{o.id}</span>
                                 <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${o.speed === 'Urgent' ? 'bg-red-500/20 text-red-700' : o.speed === 'Express' ? 'bg-amber-500/20 text-amber-700' : 'bg-gray-200 text-gray-700'}`}>
-                                  {o.speed} Delivery
+                                  {o.speed === 'Urgent' ? 'URGENT · same day'
+                                    : o.speed === 'Express' ? 'EXPRESS · next day'
+                                    : 'Standard · 2–3 days'}
                                 </span>
                                 {/* Called out in amber when nobody recorded a count,
                                     because an uncounted order is the one that quietly
