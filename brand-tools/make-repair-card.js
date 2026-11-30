@@ -5,7 +5,7 @@
 // holding the customer's phone, so the customer has no way to check progress except
 // to ring — often on a borrowed handset. Leading with that line earns the read.
 const sharp = require('sharp');
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/social';
 const S = 1080;
 
 const GRAD = `

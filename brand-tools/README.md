@@ -2,7 +2,8 @@
 
 These scripts draw the marketing images as SVG and render them to PNG with
 [sharp](https://sharp.pixelplumbing.com/). They write straight into
-`../public/brand/`, overwriting the previous version each time.
+`../public/marketing/`, into `print/`, `social/` or `logo/` depending on what they
+make, overwriting the previous version each time.
 
 They were written in a temporary session folder and copied here so they survive —
 the images were easy to regenerate, the scripts were not.
@@ -33,7 +34,7 @@ dependencies, where it will quietly join every deployment. If that happens:
 | `make-story-card.js` | `story-app-service-1080x1920.png` (1080×1920) | Instagram **Story** — same content, with room for a link sticker |
 | `make-repair-card.js` | `social-repair-shops-1080.png` (1080×1080) | Feed post aimed only at repair shops |
 | `make-feature-graphic.js` | `play-feature-graphic-1024x500.png` | Play Store listing graphic (no alpha — Play rejects it) |
-| `make-shop-card.js` | `public/print/shop-card-front.png`, `-back.png` | The printed card that goes in the bag with the clean clothes — a visiting card at 3.5×2in, 300dpi, 3mm bleed. Front is the QR to the site; back is the ironing prices. Fetches the QR from `api.qrserver.com`, so it needs a connection. **The phone number and the prices are baked into the script** — change them there, not in the PNG. |
+| `make-shop-card.js` | `marketing/print/shop-card-*.png` | The printed card that goes in the bag with the clean clothes — a visiting card at 3.5×2in, 300dpi, 3mm bleed. Front is the QR to the site; back is the ironing prices. Fetches the QR from `api.qrserver.com`, so it needs a connection. **The phone number and the prices are baked into the script** — change them there, not in the PNG. |
 
 ## Editing them
 

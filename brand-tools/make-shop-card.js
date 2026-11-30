@@ -17,7 +17,7 @@
 // Needs sharp, installed in this folder (see README) — not an app dependency.
 const sharp = require('sharp');
 
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/print';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/print';
 
 // 3.5" x 2" at 300dpi, plus 3mm bleed all round. Printers trim into the bleed, so
 // nothing that must survive goes within ~5mm (59px) of the trim edge.

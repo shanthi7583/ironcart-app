@@ -11,7 +11,7 @@
 const sharp = require('sharp');
 const path = require('path');
 
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/social';
 const S = 1080;
 const SERIF = "Georgia, 'Times New Roman', serif";
 

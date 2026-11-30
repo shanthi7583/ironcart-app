@@ -16,7 +16,7 @@ const os = require('os');
 const W = 1080, H = 1920, FPS = 30;
 // Absolute, like the sibling generators: these get run from wherever sharp happens
 // to be installed, so a path relative to the script lands somewhere unexpected.
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/social';
 const SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const SERIF = "Georgia, 'Times New Roman', serif";
 

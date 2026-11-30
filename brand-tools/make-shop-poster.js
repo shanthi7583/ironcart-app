@@ -12,7 +12,7 @@
 // Needs sharp (installed in this folder) and a connection, for the QR.
 const sharp = require('sharp');
 
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/print';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/print';
 
 const DPI = 300;
 const MM = DPI / 25.4;

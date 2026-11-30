@@ -2,7 +2,7 @@
 // Deliberately NOT PressGo-branded: PressGo is the proof, not the seller. Text sits
 // well inside the edges because Instagram crops square posts in feed previews.
 const sharp = require('sharp');
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/social';
 const S = 1080;
 
 const GRAD = `

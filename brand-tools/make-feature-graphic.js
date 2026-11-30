@@ -3,7 +3,7 @@
 // goes near the edges and the text stays large enough to read as a thumbnail.
 const sharp = require('sharp');
 
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/logo';
 const W = 1024, H = 500;
 
 // Same gradient and hanger as the launcher icon and splash, so the listing, the icon

@@ -5,7 +5,7 @@
 // between y=320 and y=1620. The extra height goes into larger type, because a Story
 // is glanced at for two seconds, not read.
 const sharp = require('sharp');
-const OUT = 'C:/Users/shant/Demo/ironing-app/public/brand';
+const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/social';
 const W = 1080, H = 1920;
 
 const GRAD = `
