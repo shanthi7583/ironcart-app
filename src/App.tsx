@@ -445,6 +445,13 @@ export default function App() {
       || (window.navigator as any).standalone === true;
     if (standalone || Capacitor.isNativePlatform()) return;
 
+    // Registering this is what makes Chrome consider the app installable at all — with
+    // no service worker the event below never fires, so the bar sat there with nothing
+    // behind it and tapping it did nothing. It caches nothing; see public/sw.js.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(err => console.error('Service worker registration failed:', err));
+    }
+
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e);
@@ -452,12 +459,26 @@ export default function App() {
     };
     window.addEventListener('beforeinstallprompt', onPrompt);
 
-    // iOS never fires that event, so offer the Share-sheet instruction instead.
-    const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    if (iOS) setShowInstallHint(true);
+    // Shown regardless. Chrome may never offer its own prompt — an older version, a
+    // browser that does not implement it, a visit too brief to qualify — and iOS never
+    // does. In those cases the bar explains where the menu item is instead of waiting
+    // for an event that is not coming.
+    setShowInstallHint(true);
 
     return () => window.removeEventListener('beforeinstallprompt', onPrompt);
   }, []);
+
+  // What to tell someone whose browser gives us no prompt to raise.
+  const manualInstallSteps = () => {
+    const ua = navigator.userAgent;
+    if (/iphone|ipad|ipod/i.test(ua)) {
+      return 'In Safari, tap the Share button at the bottom of the screen, scroll down, and tap "Add to Home Screen".';
+    }
+    if (/android/i.test(ua)) {
+      return 'Tap the ⋮ menu at the top right of your browser, then tap "Add to Home screen" or "Install app".';
+    }
+    return 'Open your browser menu and look for "Install" or "Add to Home screen".';
+  };
 
   const dismissInstallHint = () => {
     setShowInstallHint(false);
@@ -465,7 +486,12 @@ export default function App() {
   };
 
   const acceptInstall = async () => {
-    if (!installPrompt) return;
+    // No prompt to raise — say where the menu item is rather than doing nothing, which
+    // is what the bar used to do on every browser that withheld the event.
+    if (!installPrompt) {
+      customAlert(manualInstallSteps());
+      return;
+    }
     installPrompt.prompt();
     await installPrompt.userChoice.catch(() => {});
     setInstallPrompt(null);
@@ -2110,22 +2136,20 @@ export default function App() {
         <div className="size-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shrink-0">
           <Smartphone className="size-4.5 text-white" />
         </div>
-        <div className="flex-1 min-w-0">
+        {/* The whole bar is the button. Only part of it being tappable is how someone
+            ends up pressing the words, getting nothing, and deciding the app is broken. */}
+        <button onClick={acceptInstall} className="flex-1 min-w-0 text-left">
           <p className="text-xs font-bold leading-tight">Keep PressGo on your phone</p>
           <p className="text-[11px] text-white/70 leading-snug mt-0.5">
-            {installPrompt
-              ? 'Opens full screen, like an app. No download.'
-              : 'Tap Share, then “Add to Home Screen”.'}
+            Opens full screen, like an app. No download.
           </p>
-        </div>
-        {installPrompt && (
-          <button
-            onClick={acceptInstall}
-            className="bg-white text-gray-900 text-[11px] font-bold px-3 py-2 rounded-xl shrink-0"
-          >
-            Add
-          </button>
-        )}
+        </button>
+        <button
+          onClick={acceptInstall}
+          className="bg-white text-gray-900 text-[11px] font-bold px-3 py-2 rounded-xl shrink-0"
+        >
+          Add
+        </button>
         <button onClick={dismissInstallHint} aria-label="Not now" className="text-white/50 hover:text-white shrink-0 p-1">
           <X className="size-4" />
         </button>
