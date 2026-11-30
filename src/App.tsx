@@ -129,8 +129,12 @@ const whatsappLink = (o: Order) => {
 // carried the address alone. The address looked right, the name came back right, and the
 // payment failed with "something went wrong" — the hardest kind of bug to see, because
 // the part you can check is the part that works.
+// The address goes in raw. Percent-encoding it turns the @ into %40, and a UPI app that
+// reads the parameter literally — most of them do — is handed "9964466253%40ybl", which
+// is not an address at all. Only the payee name is encoded, because that one can carry
+// spaces. Everything else here is already URL-safe.
 const upiPayUri = (vpa: string, payee = 'PressGo') =>
-  `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(payee)}&cu=INR`;
+  `upi://pay?pa=${vpa.trim()}&pn=${encodeURIComponent(payee)}&cu=INR`;
 
 const upiQrSrc = (vpa: string, size: number) =>
   `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa))}`;
