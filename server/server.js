@@ -408,7 +408,23 @@ function pinFromEnv(configured, name) {
 
 const ADMIN_PIN = pinFromEnv(process.env.ADMIN_PIN, 'ADMIN_PIN');
 const RIDER_PIN = pinFromEnv(process.env.RIDER_PIN, 'RIDER_PIN');
+// Fallback only. The number a new order is actually announced to is the shop's own
+// support contact, read from the database — see ownerAlertPhone(). That way handing the
+// shop to someone else is the one change in the admin panel they already have to make,
+// rather than an environment variable nobody remembers exists.
 const OWNER_ALERT_PHONE = process.env.OWNER_ALERT_PHONE || '9791019505';
+
+async function ownerAlertPhone() {
+  if (!supabase) return OWNER_ALERT_PHONE;
+  try {
+    const { data } = await supabase.from('prices').select('icon')
+      .eq('category', 'system').eq('item_name', 'support_contact').limit(1);
+    const stored = data && data[0] && String(data[0].icon || '').split('|')[0].trim();
+    return /^[6-9]\d{9}$/.test(stored) ? stored : OWNER_ALERT_PHONE;
+  } catch {
+    return OWNER_ALERT_PHONE;
+  }
+}
 // Which ironing shop fulfils an order. There is only one today, so every order gets
 // the same value — the point is that orders carry the answer from launch onward rather
 // than being back-filled by guesswork if a second shop is ever added.
@@ -1262,7 +1278,12 @@ app.get('/api/admin/schema-check', authMiddleware, requireRole('admin'), async (
     'wallet_transactions':         await probe('wallet_transactions'),
     'prices':                      await probe('prices'),
     // Boolean only — never echo the key itself.
-    'emailSending.configured':     { ok: emailConfigured, detail: emailConfigured ? undefined : 'RESEND_API_KEY not set in the environment' }
+    'emailSending.configured':     { ok: emailConfigured, detail: emailConfigured ? undefined : 'RESEND_API_KEY not set in the environment' },
+    // Without this, every SMS the app believes it sent — the new-order alert to the
+    // shop above all — is dropped silently, and the only symptom is a shop wondering
+    // why nobody told them about an order.
+    'smsSending.configured':       { ok: !!process.env.FAST2SMS_API_KEY, detail: process.env.FAST2SMS_API_KEY ? undefined : 'FAST2SMS_API_KEY not set — new-order alerts and SMS notifications will not be delivered' },
+    'newOrderAlertsGoTo':          { ok: true, detail: await ownerAlertPhone() }
   });
 });
 
@@ -1588,7 +1609,11 @@ async function persistOrder(newOrder, customerPhone, quote, paymentStatus) {
   }
 
   waitUntil(sendNotification('whatsapp', customerPhone, `Hi ${newOrder.customerName}, your PressGo order ${newOrder.id} of ₹${quote.total} was placed! Pickup scheduled for ${newOrder.pickupDate} (${newOrder.pickupTime}).`));
-  waitUntil(sendNotification('sms', OWNER_ALERT_PHONE, `Owner Alert: New order ${newOrder.id} received from ${newOrder.customerName} (${newOrder.apartmentNo}).`));
+  // Announced to whoever is running the shop, so an order placed while the app is shut
+  // still reaches them. Carries the slot as well as the address: without it the message
+  // says a job exists but not when it has to happen, which means opening the app anyway.
+  waitUntil(ownerAlertPhone().then(to => sendNotification('sms', to,
+    `New PressGo order ${newOrder.id} — ${newOrder.customerName}, ${newOrder.apartmentNo || newOrder.address}. Pickup ${newOrder.pickupDate} ${newOrder.pickupTime}. Total ₹${quote.total}.`)));
   waitUntil(sendPushNotification(customerPhone, 'Order placed', `Your order ${newOrder.id} of ₹${quote.total} was placed. Pickup on ${newOrder.pickupDate} (${newOrder.pickupTime}).`, { orderId: newOrder.id, status: 'Placed' }));
 
   return {
