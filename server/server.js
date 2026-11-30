@@ -1076,7 +1076,7 @@ app.put('/api/prices', authMiddleware, requireRole('admin'), async (req, res) =>
 // Supabase anon key. Moved server-side so a customer token (or no token at all) can't
 // touch them.
 app.put('/api/settings/upi', authMiddleware, requireRole('admin'), async (req, res) => {
-  const { phone, id } = req.body;
+  const { phone, id, payeeName } = req.body;
   if (!phone || !id) return res.status(400).json({ error: 'phone and id are required' });
 
   // This field is the shop's bank address: every customer who picks UPI is shown a QR
@@ -1098,7 +1098,13 @@ app.put('/api/settings/upi', authMiddleware, requireRole('admin'), async (req, r
   if (supabase) {
     // The cleaned values, not what was typed: a trailing space saved here becomes a
     // trailing space in the QR, and a QR with a trailing space resolves to nothing.
-    const result = await upsertSystemSetting('upi_details', `${mobile}|${vpa}`);
+    //
+    // The third part is the payee name as the bank has it registered. NPCI expects the
+    // real account name in a UPI intent; a name that disagrees with the one behind the
+    // address can be refused at the moment of sending, after everything on screen has
+    // looked right. Pipes are stripped because they are the separator.
+    const name = String(payeeName || '').replace(/\|/g, ' ').trim().slice(0, 60);
+    const result = await upsertSystemSetting('upi_details', `${mobile}|${vpa}${name ? `|${name}` : ''}`);
     if (!result.ok) {
       console.error('UPI settings save failed:', result.error?.message);
       return res.status(500).json({ error: 'Could not save UPI settings. Please try again.' });

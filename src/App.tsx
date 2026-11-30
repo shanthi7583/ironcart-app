@@ -133,11 +133,11 @@ const whatsappLink = (o: Order) => {
 // reads the parameter literally — most of them do — is handed "9964466253%40ybl", which
 // is not an address at all. Only the payee name is encoded, because that one can carry
 // spaces. Everything else here is already URL-safe.
-const upiPayUri = (vpa: string, payee = 'PressGo') =>
-  `upi://pay?pa=${vpa.trim()}&pn=${encodeURIComponent(payee)}&cu=INR`;
+const upiPayUri = (vpa: string, payee?: string) =>
+  `upi://pay?pa=${vpa.trim()}&pn=${encodeURIComponent((payee || '').trim() || 'PressGo')}&cu=INR`;
 
-const upiQrSrc = (vpa: string, size: number) =>
-  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa))}`;
+const upiQrSrc = (vpa: string, size: number, payee?: string) =>
+  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa, payee))}`;
 
 // The number written on a physical bag tag. ORD-481920 collected in three bags is
 // tagged 481920-1, 481920-2, 481920-3: the stem says whose it is, the suffix says
@@ -424,8 +424,13 @@ export default function App() {
         if (data && data.length > 0) {
           const upiRow = data.find((p: any) => p.category === 'system' && (p.item_name === 'upi_details' || p.name === 'upi_details'));
           if (upiRow && upiRow.icon) {
-            const [phone, id] = upiRow.icon.split('|');
-            setUpiDetails({ phone, id });
+            // A third part, optional, carrying the payee name as the bank registered
+            // it. NPCI expects the real account name in a UPI intent, and some banks
+            // refuse a payment whose payee name does not match the one behind the
+            // address — which fails at the moment of sending, after everything on
+            // screen has looked correct.
+            const [phone, id, payeeName] = upiRow.icon.split('|');
+            setUpiDetails({ phone, id, payeeName: payeeName || '' });
           }
           const supportRow = data.find((p: any) => p.category === 'system' && (p.item_name === 'support_contact' || p.name === 'support_contact'));
           if (supportRow && supportRow.icon) {
@@ -614,7 +619,7 @@ export default function App() {
   const [customerActiveTab, setCustomerActiveTab] = useState<'home' | 'order' | 'prices' | 'history' | 'support' | 'subscriptions' | 'rewards' | 'notifications' | 'profile'>('home');
   const [adminActiveTab, setAdminActiveTab] = useState<'overview' | 'orders' | 'prices' | 'customers' | 'settings' | 'offers'>('overview');
   const userSubscription = currentCustomer?.activePlan || 'None';
-  const [upiDetails, setUpiDetails] = useState<{ phone: string, id: string }>(() => {
+  const [upiDetails, setUpiDetails] = useState<{ phone: string, id: string, payeeName?: string }>(() => {
     const saved = localStorage.getItem('iron_upi_details');
     return saved ? JSON.parse(saved) : { phone: '9791019505', id: '9791019505@ybl' };
   });
@@ -1692,11 +1697,14 @@ export default function App() {
       headers: authHeaders(),
       body: JSON.stringify(upiDetails)
     })
-      .then(res => {
-        if (!res.ok) throw new Error('Failed to save');
-        triggerNotification('✅ UPI Settings Saved to Database!');
+      .then(async res => {
+        // The server explains exactly what is wrong with a UPI ID. Replacing that with
+        // "Failed to save" throws away the one sentence that tells you how to fix it.
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not save the UPI settings.');
+        triggerNotification('✅ UPI settings saved. Send ₹1 to it before any customer does.');
       })
-      .catch(err => customAlert('API Connection Error: ' + err.message));
+      .catch(err => customAlert(err.message));
   };
 
   const saveSupportSettings = () => {
@@ -4663,7 +4671,7 @@ export default function App() {
                         {upiDetails.id && (
                           <div className="bg-white p-1 rounded shrink-0">
                             <img 
-                              src={upiQrSrc(upiDetails.id, 90)} 
+                              src={upiQrSrc(upiDetails.id, 90, upiDetails.payeeName)} 
                               alt="UPI QR Code" 
                               className="w-16 h-16 object-contain"
                             />
@@ -4682,7 +4690,7 @@ export default function App() {
                       </div>
 
                       <a 
-                        href={upiPayUri(upiDetails.id)} 
+                        href={upiPayUri(upiDetails.id, upiDetails.payeeName)} 
                         className="w-full bg-gray-50 hover:bg-gray-200 text-center text-gray-900 py-2 rounded-lg font-bold border border-gray-200 transition-colors mt-2"
                       >
                         Click to Open UPI App
@@ -5423,6 +5431,21 @@ export default function App() {
                             placeholder="e.g. 9791019505@ybl"
                             className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500"
                           />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[12px] font-semibold text-gray-500">Account holder name</label>
+                          <input
+                            type="text"
+                            value={upiDetails.payeeName || ''}
+                            onChange={e => setUpiDetails({ ...upiDetails, payeeName: e.target.value })}
+                            placeholder="Exactly as the bank has it"
+                            className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500"
+                          />
+                          <p className="text-[11px] text-gray-500 leading-snug">
+                            Copy this from a payment that worked — the name shown beside &ldquo;To:&rdquo;.
+                            Some banks refuse a payment whose payee name disagrees with the one
+                            behind the address, and it fails only at the moment of sending.
+                          </p>
                           {/* This address is where every customer's money goes. The form
                               cannot know whose account an address belongs to — only a real
                               payment can — so it says so rather than letting a correct-
@@ -5439,7 +5462,7 @@ export default function App() {
                       <div className="mt-2 flex gap-4 items-start">
                         <div className="bg-white p-2 rounded-lg">
                           <img 
-                            src={upiQrSrc(upiDetails.id, 100)} 
+                            src={upiQrSrc(upiDetails.id, 100, upiDetails.payeeName)} 
                             alt="Live QR Preview" 
                             className="w-[100px] h-[100px]"
                           />
