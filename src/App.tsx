@@ -1811,6 +1811,16 @@ export default function App() {
       });
       const gatewayOrderData = await res.json();
 
+      // A failed response still parses as JSON, and nothing here looked at the status —
+      // so when the gateway refused a session this read liveMode off an error object,
+      // found it absent, and fell through to the branch that asks the server to credit
+      // the wallet with no payment behind it. The server refuses that, correctly, but
+      // the customer was left with "Payment verification failed" and no idea why.
+      if (!res.ok || gatewayOrderData.error) {
+        customAlert('Online top-up is unavailable at the moment. You can still pay by UPI or on pickup.');
+        return;
+      }
+
       if (gatewayOrderData.liveMode) {
         // See the order-checkout branch above for why native opens an external browser
         // tab via our own /cashfree-redirect page instead of Cashfree's in-page modal.
@@ -4415,34 +4425,34 @@ export default function App() {
                     {/* Card and net banking exist only on the gateway's own screen, so
                         without a live session there is nothing to send the customer to.
                         Offering them anyway placed an order that said "confirmed" and was
-                        never paid, which is worse than not offering them at all. */}
-                    <button
-                      onClick={() => setPaymentMethod('Card')}
-                      disabled={!gatewayOrderData?.liveMode}
-                      className={`flex items-center gap-3 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:pointer-events-none ${paymentMethod === 'Card' ? 'bg-blue-500/10 border-blue-500 text-blue-700' : 'bg-white border-gray-200 text-gray-700'}`}
-                    >
-                      <CreditCard className="size-4 text-blue-500" />
-                      <div className="text-xs font-semibold text-left">
-                        <span>Credit / Debit Cards</span>
-                        <div className="text-[11px] opacity-75">
-                          {gatewayOrderData?.liveMode ? 'Pay securely via Visa, Mastercard, RuPay' : 'Unavailable right now'}
-                        </div>
-                      </div>
-                    </button>
+                        never paid. Hidden rather than greyed out: a shop that does not
+                        take cards should look like a shop that does not take cards, not a
+                        broken one. Both return by themselves once the gateway answers. */}
+                    {gatewayOrderData?.liveMode && (
+                      <>
+                        <button
+                          onClick={() => setPaymentMethod('Card')}
+                          className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${paymentMethod === 'Card' ? 'bg-blue-500/10 border-blue-500 text-blue-700' : 'bg-white border-gray-200 text-gray-700'}`}
+                        >
+                          <CreditCard className="size-4 text-blue-500" />
+                          <div className="text-xs font-semibold text-left">
+                            <span>Credit / Debit Cards</span>
+                            <div className="text-[11px] opacity-75">Pay securely via Visa, Mastercard, RuPay</div>
+                          </div>
+                        </button>
 
-                    <button
-                      onClick={() => setPaymentMethod('NetBanking')}
-                      disabled={!gatewayOrderData?.liveMode}
-                      className={`flex items-center gap-3 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:pointer-events-none ${paymentMethod === 'NetBanking' ? 'bg-blue-500/10 border-blue-500 text-blue-700' : 'bg-white border-gray-200 text-gray-700'}`}
-                    >
-                      <Landmark className="size-4 text-amber-700" />
-                      <div className="text-xs font-semibold text-left">
-                        <span>NetBanking</span>
-                        <div className="text-[11px] opacity-75">
-                          {gatewayOrderData?.liveMode ? 'Pay directly through your bank account' : 'Unavailable right now'}
-                        </div>
-                      </div>
-                    </button>
+                        <button
+                          onClick={() => setPaymentMethod('NetBanking')}
+                          className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${paymentMethod === 'NetBanking' ? 'bg-blue-500/10 border-blue-500 text-blue-700' : 'bg-white border-gray-200 text-gray-700'}`}
+                        >
+                          <Landmark className="size-4 text-amber-700" />
+                          <div className="text-xs font-semibold text-left">
+                            <span>NetBanking</span>
+                            <div className="text-[11px] opacity-75">Pay directly through your bank account</div>
+                          </div>
+                        </button>
+                      </>
+                    )}
 
                     <button 
                       onClick={() => setPaymentMethod('COD')}

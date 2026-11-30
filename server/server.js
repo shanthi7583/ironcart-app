@@ -507,15 +507,10 @@ BASE_GARMENTS.forEach(item => {
   if (takes('Laundry')) DEFAULT_PRICE_LIST.push({ ...item, price: Math.round(item.price * 1.5), serviceType: 'Laundry' });
 });
 
-const DEFAULT_CUSTOMERS = [
-  {
-    name: 'Shanthi Jayaraman',
-    phone: '9791019505',
-    email: 'shanthi.jayaraman7@gmail.com',
-    apartmentNo: 'Apt 402, Block C',
-    address: '123 Tech Park, Whitefield, Bengaluru'
-  }
-];
+// Only ever reached when there is no database — a local run before Supabase is wired
+// up. It used to hold the founder's real name, personal mailbox and home address, which
+// meant handing this shop to someone else also handed them that, in a file they can read.
+const DEFAULT_CUSTOMERS = [];
 
 // --- SIMULATED SMS / WHATSAPP GATEWAY DISPATCHER ---
 // Integrated with Fast2SMS for cost-effective Indian mobile SMS OTPs & Alerts.
