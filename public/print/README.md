@@ -34,3 +34,19 @@ node make-shop-card.js
 ```
 
 It fetches the QR from `api.qrserver.com`, so it needs a connection.
+
+---
+
+## The shop poster
+
+`shop-poster-a3.png` — for the wall, the shutter or the counter.
+
+> A3, 297 × 420 mm. 300 dpi, 3 mm bleed.
+
+Built to be read from two or three metres by someone walking past, so it carries one
+message and one action. The three prices are headline rates only: a poster that lists
+all eighteen items is a price board, and nobody reads a price board from across the
+road.
+
+If the shop wants a larger flex banner, give the printer this same file and ask them to
+scale it — the artwork is flat colour and type, so it enlarges without falling apart.
