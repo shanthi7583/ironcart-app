@@ -505,7 +505,9 @@ export default function App() {
   const manualInstallSteps = () => {
     const ua = navigator.userAgent;
     if (/iphone|ipad|ipod/i.test(ua)) {
-      return 'In Safari, tap the Share button at the bottom of the screen, scroll down, and tap "Add to Home Screen".';
+      // Naming the icon and the list matters: "scroll down" on its own reads as scroll
+      // the page, and the page is not what needs scrolling.
+      return 'On iPhone:\n\n1. Tap the Share button at the bottom of Safari — the square with an arrow pointing up.\n2. A list slides up. Scroll THAT list down.\n3. Tap "Add to Home Screen".\n\nThis only works in Safari, not Chrome.';
     }
     if (/android/i.test(ua)) {
       return 'Tap the ⋮ menu at the top right of your browser, then tap "Add to Home screen" or "Install app".';
@@ -521,8 +523,12 @@ export default function App() {
   const acceptInstall = async () => {
     // No prompt to raise — say where the menu item is rather than doing nothing, which
     // is what the bar used to do on every browser that withheld the event.
+    //
+    // A modal, not customAlert: that is a red error toast that clears itself after three
+    // and a half seconds, which is not long enough to read three steps and nowhere near
+    // long enough to follow them with the phone in your other hand.
     if (!installPrompt) {
-      customAlert(manualInstallSteps());
+      setModalConfig({ title: 'Add PressGo to your home screen', message: manualInstallSteps(), type: 'alert' });
       return;
     }
     installPrompt.prompt();
@@ -2165,27 +2171,36 @@ export default function App() {
   // shop they will use again, and it is the only moment they are reachable.
   const installBanner = showInstallHint && viewMode === 'customer' ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
-      <div className="pointer-events-auto mx-auto max-w-md bg-gray-900 text-white rounded-2xl shadow-2xl p-3.5 flex items-center gap-3">
-        <div className="size-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shrink-0">
-          <Smartphone className="size-4.5 text-white" />
+      {/* Stacked, not a single row. Three controls and two lines of text side by side
+          fit a wide screen and push "Not now" off the edge of a phone — which leaves a
+          bar the customer cannot dismiss, sitting over the app, for good. The buttons
+          get their own row where there is always room for both. */}
+      <div className="pointer-events-auto mx-auto max-w-md bg-gray-900 text-white rounded-2xl shadow-2xl p-3.5 flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <div className="size-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shrink-0">
+            <Smartphone className="size-4.5 text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold leading-tight">Keep PressGo on your phone</p>
+            <p className="text-[11px] text-white/70 leading-snug mt-0.5">
+              Opens full screen, like an app. No download.
+            </p>
+          </div>
         </div>
-        {/* The whole bar is the button. Only part of it being tappable is how someone
-            ends up pressing the words, getting nothing, and deciding the app is broken. */}
-        <button onClick={acceptInstall} className="flex-1 min-w-0 text-left">
-          <p className="text-xs font-bold leading-tight">Keep PressGo on your phone</p>
-          <p className="text-[11px] text-white/70 leading-snug mt-0.5">
-            Opens full screen, like an app. No download.
-          </p>
-        </button>
-        <button
-          onClick={acceptInstall}
-          className="bg-white text-gray-900 text-[11px] font-bold px-3 py-2 rounded-xl shrink-0"
-        >
-          Add
-        </button>
-        <button onClick={dismissInstallHint} className="text-white/60 hover:text-white shrink-0 px-2 py-1 text-[11px] font-bold">
-          Not now
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={acceptInstall}
+            className="flex-1 bg-white text-gray-900 text-xs font-bold py-2.5 rounded-xl"
+          >
+            Add to home screen
+          </button>
+          <button
+            onClick={dismissInstallHint}
+            className="shrink-0 text-white/70 hover:text-white px-3 py-2.5 text-xs font-bold"
+          >
+            Not now
+          </button>
+        </div>
       </div>
     </div>
   ) : null;
