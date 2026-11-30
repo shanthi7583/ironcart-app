@@ -429,6 +429,49 @@ export default function App() {
       .catch(err => console.error('Failed to fetch prices:', err));
   }, [sessionToken]);
 
+  // A website opened in a browser always carries the browser's own address bar, so the
+  // app looks like a web page rather than an app — which is exactly the impression a
+  // shop with no Play Store listing cannot afford. Adding it to the home screen fixes
+  // that (the manifest already asks for standalone), but nobody discovers that menu on
+  // their own. Android hands us a prompt to raise; iPhone has no such API, so there it
+  // is a short instruction instead. Dismissal is remembered so this is asked once.
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showInstallHint, setShowInstallHint] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('iron_install_dismissed')) return;
+    } catch { /* private browsing — just offer it */ }
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || (window.navigator as any).standalone === true;
+    if (standalone || Capacitor.isNativePlatform()) return;
+
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+      setShowInstallHint(true);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+
+    // iOS never fires that event, so offer the Share-sheet instruction instead.
+    const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (iOS) setShowInstallHint(true);
+
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
+  const dismissInstallHint = () => {
+    setShowInstallHint(false);
+    try { localStorage.setItem('iron_install_dismissed', '1'); } catch { /* nothing to remember it with */ }
+  };
+
+  const acceptInstall = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => {});
+    setInstallPrompt(null);
+    dismissInstallHint();
+  };
+
   // Sync user session to LocalStorage
   useEffect(() => {
     if (currentCustomer) {
@@ -2040,8 +2083,43 @@ export default function App() {
   // advances authStep to 'login', dropping into the exact same flow as before.
   const showLandingPage = !Capacitor.isNativePlatform() && !currentCustomer && authStep === 'welcome' && viewMode === 'customer';
 
+  // Shown over whichever screen the visitor is on, including the marketing page a
+  // first-time customer lands on — that is the moment they decide whether this is a
+  // shop they will use again, and it is the only moment they are reachable.
+  const installBanner = showInstallHint && viewMode === 'customer' ? (
+    <div className="fixed bottom-0 inset-x-0 z-[60] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+      <div className="pointer-events-auto mx-auto max-w-md bg-gray-900 text-white rounded-2xl shadow-2xl p-3.5 flex items-center gap-3">
+        <div className="size-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shrink-0">
+          <Smartphone className="size-4.5 text-white" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-bold leading-tight">Keep PressGo on your phone</p>
+          <p className="text-[11px] text-white/70 leading-snug mt-0.5">
+            {installPrompt
+              ? 'Opens full screen, like an app. No download.'
+              : 'Tap Share, then “Add to Home Screen”.'}
+          </p>
+        </div>
+        {installPrompt && (
+          <button
+            onClick={acceptInstall}
+            className="bg-white text-gray-900 text-[11px] font-bold px-3 py-2 rounded-xl shrink-0"
+          >
+            Add
+          </button>
+        )}
+        <button onClick={dismissInstallHint} aria-label="Not now" className="text-white/50 hover:text-white shrink-0 p-1">
+          <X className="size-4" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   if (showLandingPage) {
-    return <LandingPage onGetStarted={() => setAuthStep('login')} />;
+    return <>
+      <LandingPage onGetStarted={() => setAuthStep('login')} />
+      {installBanner}
+    </>;
   }
 
   return (
@@ -2053,6 +2131,7 @@ export default function App() {
     // screens felt like a different size from the welcome/OTP ones. Mobile keeps
     // natural min-h-screen page flow.
     <div className="min-h-screen bg-slate-100 text-gray-900 flex flex-col font-sans">
+      {installBanner}
       {/* Firebase's invisible reCAPTCHA lives outside the phone-frame mockup on purpose.
           That wrapper clips anything past its edges — fine for an actually-invisible
           widget, but when Google decides a login looks risky enough to demand a real
@@ -2290,9 +2369,13 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="bg-gray-50 p-2.5 rounded-xl flex items-center gap-2">
-                              <MapPin className="size-4 text-blue-700 shrink-0" />
-                              <div className="text-xs text-gray-700 truncate">{order.apartmentNo}, {order.address}</div>
+                            {/* Wraps rather than truncating. A flat number cut off at
+                                "B-301, Lake View, 12th Main, Indiran…" is the half you
+                                cannot deliver to, and the rider had no way to see the
+                                rest without opening the admin screen. */}
+                            <div className="bg-gray-50 p-2.5 rounded-xl flex items-start gap-2">
+                              <MapPin className="size-4 text-blue-700 shrink-0 mt-0.5" />
+                              <div className="text-xs text-gray-700 leading-snug break-words">{order.apartmentNo}, {order.address}</div>
                             </div>
 
                             {/* When the customer asked to be collected. The card showed who

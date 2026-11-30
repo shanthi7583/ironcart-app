@@ -6,7 +6,16 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#2563EB" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- iOS ignores the manifest's display mode. Without these, a customer who adds
+         PressGo to their home screen on an iPhone still gets it inside Safari, address
+         bar and all, which is the opposite of what adding it was for. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="PressGo" />
+    <!-- viewport-fit=cover lets the page reach under the notch and the home indicator
+         once it is running standalone; the layout keeps clear of both with safe-area
+         padding rather than leaving white bars down the top and bottom. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>PressGo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
