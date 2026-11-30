@@ -186,7 +186,34 @@ async function fetchConfirmedCashfreeAmount(cashfreeOrderId) {
 // garments to zero. The welcome discount is applied automatically now, so a shareable
 // code earns nothing and only carries the risk. The mechanism stays in place for a
 // future campaign that has real limits behind it.
-const COUPONS = {};
+// Promo codes, kept in the database beside the pricing rules rather than in this file.
+// The machinery to apply one has always been here; what was missing was any way to make
+// one, so the shop had a discount engine and no discounts. Stored as a system row for
+// the same reason the pricing rules are: a shop should be able to run an offer without
+// waiting for a deploy.
+//
+// Each entry: { code, type: 'flat' | 'percent', value, enabled, minOrder, note }
+// A percent value is a fraction — 0.2 is twenty per cent — matching welcomePercent.
+async function getCoupons() {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('prices')
+    .select('icon')
+    .eq('category', 'system')
+    .eq('item_name', 'coupons')
+    .limit(1);
+  if (error || !data || data.length === 0) return [];
+  try {
+    const parsed = JSON.parse(data[0].icon);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+// Normalised once, here, so a code typed with different spacing or case at the checkout
+// still finds the offer the shop created.
+const couponKey = (code) => String(code || '').trim().toUpperCase();
 
 // Acquisition and delivery economics, overridable from the admin panel (stored as a
 // system row like the support contact) so these can be tuned without a redeploy.
@@ -349,9 +376,15 @@ async function computeQuote({ cartItems, couponCode, customerPhone, speed }) {
     candidates.push({ amount: subtotal * rules.welcomePercent, label: 'First order' });
   }
 
-  if (couponCode && COUPONS[couponCode]) {
-    const c = COUPONS[couponCode];
-    candidates.push({ amount: c.type === 'flat' ? c.value : subtotal * c.value, label: couponCode });
+  if (couponCode) {
+    const wanted = couponKey(couponCode);
+    const c = (await getCoupons()).find(x => couponKey(x.code) === wanted && x.enabled !== false);
+    // A code below its minimum order is not an error — the customer simply does not get
+    // it yet, and the best of the other candidates still applies.
+    if (c && subtotal >= (Number(c.minOrder) || 0)) {
+      const amount = c.type === 'flat' ? Number(c.value) || 0 : subtotal * (Number(c.value) || 0);
+      if (amount > 0) candidates.push({ amount, label: couponKey(c.code) });
+    }
   }
 
   const best = candidates.sort((a, b) => b.amount - a.amount)[0];
@@ -1422,6 +1455,62 @@ app.post('/api/admin/campaign/send', authMiddleware, requireRole('admin'), async
 // Welcome-offer and delivery economics. Kept adjustable from the admin panel because
 // these are the numbers most likely to need tuning once real order volume shows what
 // the average basket and the true cost of a pickup actually are.
+// Promo codes: the whole list is sent and replaces what was there, which is what the
+// admin screen edits. Creating, changing, switching off and deleting an offer are all
+// the same call, so there is one path to get right rather than four.
+app.put('/api/settings/coupons', authMiddleware, requireRole('admin'), async (req, res) => {
+  const incoming = req.body;
+  if (!Array.isArray(incoming)) return res.status(400).json({ error: 'Expected a list of offers.' });
+  if (incoming.length > 50) return res.status(400).json({ error: 'That is more offers than a shop can keep track of. Fifty is the limit.' });
+
+  const cleaned = [];
+  const seen = new Set();
+  for (const raw of incoming) {
+    const code = couponKey(raw && raw.code);
+    if (!/^[A-Z0-9]{3,20}$/.test(code)) {
+      return res.status(400).json({ error: `"${code || '(blank)'}" is not a usable code. Use 3 to 20 letters or numbers, no spaces.` });
+    }
+    if (seen.has(code)) return res.status(400).json({ error: `${code} is listed twice. Each code can only exist once.` });
+    seen.add(code);
+
+    const type = raw.type === 'flat' ? 'flat' : 'percent';
+    const value = Number(raw.value);
+    if (!Number.isFinite(value) || value <= 0) {
+      return res.status(400).json({ error: `${code} needs an amount above zero.` });
+    }
+    // Percentages arrive whole from the form and are stored as fractions, exactly as
+    // welcomePercent is — the quote multiplies by them directly.
+    if (type === 'percent' && value > 100) {
+      return res.status(400).json({ error: `${code} is set to ${value}% off. A discount over 100% pays the customer to order.` });
+    }
+    const minOrder = Number(raw.minOrder);
+
+    cleaned.push({
+      code,
+      type,
+      value: type === 'percent' ? value / 100 : value,
+      minOrder: Number.isFinite(minOrder) && minOrder > 0 ? minOrder : 0,
+      enabled: raw.enabled !== false,
+      note: String(raw.note || '').trim().slice(0, 80),
+    });
+  }
+
+  if (supabase) {
+    const result = await upsertSystemSetting('coupons', JSON.stringify(cleaned));
+    if (!result.ok) {
+      console.error('Coupon save failed:', result.error?.message);
+      return res.status(500).json({ error: 'Could not save the offers. Please try again.' });
+    }
+  }
+  res.json({ coupons: cleaned });
+});
+
+// Read them back for the admin screen. Behind the admin role: a list of live promo codes
+// is not something to hand to anyone who asks.
+app.get('/api/settings/coupons', authMiddleware, requireRole('admin'), async (_req, res) => {
+  res.json(await getCoupons());
+});
+
 app.put('/api/settings/pricing', authMiddleware, requireRole('admin'), async (req, res) => {
   const { welcomePercent, welcomeMinOrder, freeDeliveryAbove, deliveryFee, expressMarkup, urgentMarkup, primeEnabled, gstPercent } = req.body;
 

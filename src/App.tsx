@@ -323,6 +323,12 @@ export default function App() {
   const [, setFlashOffers] = useState<{name: string, img: string, cat: string}[]>(DEFAULT_OFFERS);
   const [editingOffers, setEditingOffers] = useState<{name: string, img: string, cat: string}[]>(DEFAULT_OFFERS);
 
+  // Promo codes, edited as one list. The server stores a percentage as a fraction, the
+  // way welcomePercent is kept; the form works in whole numbers because nobody types a
+  // discount as 0.2.
+  type Coupon = { code: string, type: 'percent' | 'flat', value: number, minOrder: number, enabled: boolean, note: string };
+  const [editingCoupons, setEditingCoupons] = useState<Coupon[]>([]);
+
   const DEFAULT_FESTIVE_OFFER = {
     enabled: false,
     title: 'Diwali Special Offer',
@@ -386,6 +392,8 @@ export default function App() {
       .then(res => res.ok ? res.json() : null)
       .then(data => setOrderStats(data))
       .catch(err => console.error('Failed to fetch order stats:', err));
+
+    loadCoupons(token);
   };
 
   // Paging the list would otherwise put the shop's older orders out of reach entirely —
@@ -1597,6 +1605,42 @@ export default function App() {
         })
         .catch(err => customAlert('Could not delete order: ' + err.message));
     });
+  };
+
+  // Loaded only for the admin screen — a list of live promo codes is not something to
+  // hand to anyone who asks, so the server keeps it behind the admin role.
+  const loadCoupons = (token: string) => {
+    fetch(`${API_URL}/settings/coupons`, { headers: { 'Authorization': `Bearer ${token}` } })
+      .then(res => res.ok ? res.json() : [])
+      .then((rows: any[]) => setEditingCoupons(asList<any>(rows).map(c => ({
+        code: String(c.code || ''),
+        type: c.type === 'flat' ? 'flat' : 'percent',
+        // Back to whole numbers for the form: stored as a fraction, shown as a percentage.
+        value: c.type === 'flat' ? Number(c.value) || 0 : Math.round((Number(c.value) || 0) * 100),
+        minOrder: Number(c.minOrder) || 0,
+        enabled: c.enabled !== false,
+        note: String(c.note || ''),
+      }))))
+      .catch(err => console.error('Failed to fetch offers:', err));
+  };
+
+  const saveCoupons = () => {
+    const blank = editingCoupons.find(c => !c.code.trim());
+    if (blank) return customAlert('Every offer needs a code. Fill it in or delete the empty one.');
+
+    fetch(`${API_URL}/settings/coupons`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(editingCoupons),
+    })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not save the offers.');
+        triggerNotification(editingCoupons.length === 0
+          ? '🏷️ All offers removed.'
+          : `🏷️ ${editingCoupons.length} offer${editingCoupons.length === 1 ? '' : 's'} saved.`);
+      })
+      .catch(err => customAlert(err.message));
   };
 
   const saveAdminPrices = () => {
@@ -5097,11 +5141,107 @@ export default function App() {
                 {/* OFFERS TAB */}
                 {adminActiveTab === 'offers' && (
                   <div className="flex flex-col gap-4 text-left animate-fade-in">
-                    <h3 className="text-sm font-bold text-gray-900">Manage Flash Offers (Home Screen Banners)</h3>
+                    <h3 className="text-sm font-bold text-gray-900">Offers</h3>
+
+                    {/* Promo codes. The engine to apply one has always been in the pricing
+                        code; there was simply no way to make one, so the shop had a
+                        discount system and no discounts. Creating, changing, switching off
+                        and deleting all save the same list, so there is one path to get
+                        right rather than four. */}
+                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                      <div className="bg-gray-50 px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3">
+                        <div>
+                          <h4 className="font-bold text-sm text-gray-900">Promo codes</h4>
+                          <p className="text-[11px] text-gray-500 mt-0.5">Customers type these at checkout. The biggest discount they qualify for is the one applied.</p>
+                        </div>
+                        <button
+                          onClick={() => setEditingCoupons([...editingCoupons, { code: '', type: 'percent', value: 10, minOrder: 0, enabled: true, note: '' }])}
+                          className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3 py-2 rounded-lg"
+                        >
+                          + New offer
+                        </button>
+                      </div>
+
+                      <div className="p-4 flex flex-col gap-3">
+                        {editingCoupons.length === 0 ? (
+                          <p className="text-xs text-gray-500 py-2">No offers yet. Tap <strong>New offer</strong> to make one.</p>
+                        ) : editingCoupons.map((c, idx) => {
+                          const set = (patch: Partial<typeof c>) => {
+                            const next = [...editingCoupons];
+                            next[idx] = { ...next[idx], ...patch };
+                            setEditingCoupons(next);
+                          };
+                          return (
+                            <div key={idx} className={`border rounded-xl p-3 flex flex-col gap-2.5 ${c.enabled ? 'bg-white border-gray-200' : 'bg-gray-50 border-gray-200 opacity-70'}`}>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <input
+                                  value={c.code}
+                                  onChange={e => set({ code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
+                                  placeholder="CODE"
+                                  className="w-32 font-mono font-bold tracking-wider px-2 py-1.5 border border-gray-300 rounded text-xs outline-none focus:border-blue-500"
+                                />
+                                <select
+                                  value={c.type}
+                                  onChange={e => set({ type: e.target.value as 'percent' | 'flat' })}
+                                  className="px-2 py-1.5 border border-gray-300 rounded text-xs outline-none focus:border-blue-500"
+                                >
+                                  <option value="percent">% off</option>
+                                  <option value="flat">₹ off</option>
+                                </select>
+                                <input
+                                  type="number"
+                                  value={c.value}
+                                  onChange={e => set({ value: Number(e.target.value) || 0 })}
+                                  className="w-20 px-2 py-1.5 border border-gray-300 rounded text-xs outline-none focus:border-blue-500"
+                                />
+                                <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-700 cursor-pointer">
+                                  <input type="checkbox" checked={c.enabled} onChange={e => set({ enabled: e.target.checked })} className="size-3.5 accent-blue-600" />
+                                  {c.enabled ? 'On' : 'Off'}
+                                </label>
+                                <button
+                                  onClick={() => customConfirm(`Delete ${c.code || 'this offer'}? Anyone typing it at checkout gets nothing.`, () => setEditingCoupons(editingCoupons.filter((_, i) => i !== idx)))}
+                                  className="ml-auto text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1.5 rounded-lg"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <label className="text-[11px] text-gray-500">Only on orders over ₹</label>
+                                <input
+                                  type="number"
+                                  value={c.minOrder}
+                                  onChange={e => set({ minOrder: Number(e.target.value) || 0 })}
+                                  className="w-20 px-2 py-1.5 border border-gray-300 rounded text-xs outline-none focus:border-blue-500"
+                                />
+                                <input
+                                  value={c.note}
+                                  onChange={e => set({ note: e.target.value })}
+                                  placeholder="Note to yourself — what this is for"
+                                  className="flex-1 min-w-[140px] px-2 py-1.5 border border-gray-300 rounded text-xs outline-none focus:border-blue-500"
+                                />
+                              </div>
+                              <p className="text-[11px] text-gray-500">
+                                A ₹100 order with this code pays{' '}
+                                <strong className="text-gray-900">
+                                  ₹{Math.max(0, 100 - (100 >= (c.minOrder || 0) ? (c.type === 'flat' ? Number(c.value) || 0 : 100 * ((Number(c.value) || 0) / 100)) : 0)).toFixed(0)}
+                                </strong>
+                                {100 < (c.minOrder || 0) && ' — below the minimum, so nothing comes off'}
+                              </p>
+                            </div>
+                          );
+                        })}
+
+                        <button onClick={saveCoupons} className="self-start bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-6 rounded-xl text-xs font-bold shadow-md mt-1">
+                          Save offers
+                        </button>
+                      </div>
+                    </div>
+
+                    <h3 className="text-sm font-bold text-gray-900 mt-2">Home screen banners</h3>
                     <div className="bg-amber-50 border border-amber-100 p-4 rounded-xl text-xs text-amber-800 font-medium">
                       Manage the main Festive Banner (e.g. Diwali) and the 4 Quick Book image banners below it.
                     </div>
-                    
+
                     <h4 className="font-bold text-sm text-gray-900 border-b border-gray-200 pb-2 mt-2">1. Main Festive Banner</h4>
                     <div className="bg-gray-50 border border-gray-200 p-4 rounded-xl flex flex-col gap-3">
                       <div className="flex items-center gap-2">
