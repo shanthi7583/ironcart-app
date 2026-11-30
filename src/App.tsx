@@ -3537,10 +3537,14 @@ export default function App() {
                           <div className="flex flex-col gap-3 mt-4">
                             <label className="text-[11px] font-bold text-gray-900 tracking-wide">Select Delivery Speed</label>
                             <div className="grid grid-cols-3 gap-2">
+                              {/* What they are buying, then what it costs. A button that
+                                  says only "+50%" asks the customer to pay more for
+                                  something nobody has named, and a promise nobody made
+                                  is a complaint waiting to be had at the door. */}
                               {([
-                                { value: 'Normal' as const, label: 'Standard', sub: 'No extra cost' },
-                                { value: 'Express' as const, label: 'Express', sub: `+${Math.round(pricingRules.expressMarkup * 100)}%` },
-                                { value: 'Urgent' as const, label: 'Urgent', sub: `+${Math.round(pricingRules.urgentMarkup * 100)}%` }
+                                { value: 'Normal' as const, label: 'Standard', when: 'Usual time', sub: 'No extra cost' },
+                                { value: 'Express' as const, label: 'Express', when: 'Next day', sub: `+${Math.round(pricingRules.expressMarkup * 100)}%` },
+                                { value: 'Urgent' as const, label: 'Urgent', when: 'Same day', sub: `+${Math.round(pricingRules.urgentMarkup * 100)}%` }
                               ]).map(opt => (
                                 <button
                                   key={opt.value}
@@ -3552,7 +3556,8 @@ export default function App() {
                                   }`}
                                 >
                                   {opt.label}
-                                  <span className="text-[10px] font-medium mt-0.5 opacity-80">{opt.sub}</span>
+                                  <span className="text-[10px] font-bold mt-0.5 opacity-90">{opt.when}</span>
+                                  <span className="text-[10px] font-medium opacity-70">{opt.sub}</span>
                                 </button>
                               ))}
                             </div>
