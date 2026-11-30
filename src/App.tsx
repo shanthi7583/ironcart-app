@@ -627,6 +627,14 @@ export default function App() {
 
   // Customer Placing Order State
   const [selectedService, setSelectedService] = useState<'Ironing' | 'Dry Cleaning' | 'Laundry'>('Ironing');
+
+  // A service is on offer when the catalogue actually carries prices for it, rather
+  // than when somebody remembers to flip a flag. Dry Cleaning and Laundry were both
+  // hardcoded to "coming soon" from when ironing was all the shop did — which left
+  // Nagaraj's eleven dry-cleaning rates and three washing rates priced, live, and
+  // unreachable. Derived this way, a service opens the moment it is priced and closes
+  // again if those prices are ever removed.
+  const servicesOffered = new Set(priceList.map(p => p.serviceType));
   // Still sent to the server on every quote so a future campaign code works end to
   // end without replumbing; there is simply no way to set it while COUPONS is empty.
   const appliedCoupon = '';
@@ -3446,10 +3454,10 @@ export default function App() {
                             </div>
                             <div className="flex gap-4 overflow-x-auto pb-4 pt-1 scrollbar-hide -mx-2 px-2 snap-x">
                               {[
-                                {name: 'Ironing', desc: 'Crisp pressing', img: '/hero_banner.png', comingSoon: false},
-                                {name: 'Dry Cleaning', desc: 'Delicate care', img: '/img-steam-ironing.jpg', comingSoon: true},
-                                {name: 'Laundry', desc: 'Wash & fold', img: '/img-service-laundry.jpg', comingSoon: true}
-                              ].map(svc => (
+                                {name: 'Ironing', desc: 'Crisp pressing', img: '/hero_banner.png'},
+                                {name: 'Dry Cleaning', desc: 'Delicate care', img: '/img-steam-ironing.jpg'},
+                                {name: 'Laundry', desc: 'Wash & fold', img: '/img-service-laundry.jpg'}
+                              ].map(s => ({ ...s, comingSoon: !servicesOffered.has(s.name) })).map(svc => (
                                 <button
                                   key={svc.name}
                                   onClick={() => svc.comingSoon ? customAlert(`${svc.name} is launching soon — Ironing is available to book right now!`) : setSelectedService(svc.name as any)}
@@ -3699,7 +3707,7 @@ export default function App() {
 
                           <div className="flex gap-2 overflow-x-auto scrollbar-hide">
                             {(['Ironing', 'Dry Cleaning', 'Laundry'] as const).map(svc => {
-                              const comingSoon = svc !== 'Ironing';
+                              const comingSoon = !servicesOffered.has(svc);
                               return (
                                 <button
                                   key={svc}
