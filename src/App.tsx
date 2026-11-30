@@ -2294,9 +2294,10 @@ export default function App() {
               <div className="relative">
                 <button 
                   onClick={() => setShowNotifications(!showNotifications)}
-                  className="bg-gray-50 border border-gray-200 p-2 rounded-full relative flex items-center justify-center"
+                  className="bg-gray-50 border border-gray-200 pl-2.5 pr-3 py-2 rounded-full relative flex items-center justify-center"
                 >
                   <Bell className="size-4 text-gray-700" />
+                  <span className="text-[11px] font-bold text-gray-700 ml-1 whitespace-nowrap">Alerts</span>
                   {orders.some(o => o.customerPhone === currentCustomer.phone && o.status !== 'Placed') && (
                     <div className="absolute top-0 right-0 size-2 bg-blue-600 rounded-full border border-white animate-pulse"></div>
                   )}
@@ -2324,17 +2325,17 @@ export default function App() {
                 )}
               </div>
               <button 
-                onClick={() => {
-                  customConfirm('Are you sure you want to log out?', () => {
-                    setCurrentCustomer(null);
-                    localStorage.removeItem('iron_current_user');
-                    setCustomerActiveTab('home');
-                  });
-                }}
-                className="bg-gray-50 border border-gray-200 p-2 rounded-full text-blue-700 hover:bg-blue-50 hover:border-blue-350 transition-all flex items-center justify-center"
+                // Goes through handleLogout rather than clearing a couple of things by
+                // hand. The hand-rolled version left the session token in the browser and
+                // never signed out of Firebase, so "log out" removed the name from the
+                // screen and left a key that stays valid for thirty days — on a shared or
+                // borrowed phone, that is somebody else's account still open.
+                onClick={() => customConfirm('Are you sure you want to log out?', handleLogout)}
+                className="bg-gray-50 border border-gray-200 pl-2.5 pr-3 py-2 rounded-full text-blue-700 hover:bg-blue-50 hover:border-blue-350 transition-all flex items-center justify-center"
                 title="Logout"
               >
                 <LogOut className="size-4" strokeWidth={2.5} />
+                <span className="text-[11px] font-bold ml-1 whitespace-nowrap">Log out</span>
               </button>
             </div>
           </>
@@ -2977,17 +2978,6 @@ export default function App() {
                           </h2>
                         </div>
                       )}
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => setCustomerActiveTab('notifications')} className="text-gray-500 hover:text-blue-700 p-2 rounded-lg bg-gray-50 border border-gray-200 relative">
-                          <Bell className="size-4" />
-                          {orders.filter(o => o.customerPhone === currentCustomer?.phone && o.status !== 'Delivered').length > 0 && (
-                            <span className="absolute top-1.5 right-1.5 size-2 bg-blue-600 rounded-full animate-pulse"></span>
-                          )}
-                        </button>
-                        <button onClick={handleLogout} className="text-gray-500 hover:text-blue-700 p-2 rounded-lg bg-gray-50 border border-gray-200">
-                          <LogOut className="size-4" />
-                        </button>
-                      </div>
                     </div>
 
                     {/* Customer Screen Switcher */}
