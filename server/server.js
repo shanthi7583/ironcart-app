@@ -1045,8 +1045,27 @@ app.put('/api/prices', authMiddleware, requireRole('admin'), async (req, res) =>
 app.put('/api/settings/upi', authMiddleware, requireRole('admin'), async (req, res) => {
   const { phone, id } = req.body;
   if (!phone || !id) return res.status(400).json({ error: 'phone and id are required' });
+
+  // This field is the shop's bank address: every customer who picks UPI is shown a QR
+  // built from it, so a character out of place does not fail here — it fails later, in a
+  // customer's payment app, as "something went wrong", with no hint of why. A format
+  // check cannot tell you an address is the wrong person's, but it catches the typos
+  // that are indistinguishable from one: a missing @, a stray space, a trailing comma.
+  const vpa = String(id).trim();
+  const mobile = String(phone).replace(/\D/g, '');
+
+  if (!/^[6-9]\d{9}$/.test(mobile)) {
+    return res.status(400).json({ error: 'Enter a valid 10-digit mobile number for the UPI account.' });
+  }
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{1,255}@[a-zA-Z][a-zA-Z0-9]{1,63}$/.test(vpa)) {
+    return res.status(400).json({
+      error: 'That does not look like a UPI ID. It should read like name@bank — for example 9876543210@ybl — with no spaces.'
+    });
+  }
   if (supabase) {
-    const result = await upsertSystemSetting('upi_details', `${phone}|${id}`);
+    // The cleaned values, not what was typed: a trailing space saved here becomes a
+    // trailing space in the QR, and a QR with a trailing space resolves to nothing.
+    const result = await upsertSystemSetting('upi_details', `${mobile}|${vpa}`);
     if (!result.ok) {
       console.error('UPI settings save failed:', result.error?.message);
       return res.status(500).json({ error: 'Could not save UPI settings. Please try again.' });

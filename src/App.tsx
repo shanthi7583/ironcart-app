@@ -5258,6 +5258,16 @@ export default function App() {
                             placeholder="e.g. 9791019505@ybl"
                             className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500"
                           />
+                          {/* This address is where every customer's money goes. The form
+                              cannot know whose account an address belongs to — only a real
+                              payment can — so it says so rather than letting a correct-
+                              looking ID pass for a correct one. */}
+                          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 leading-snug mt-1">
+                            <strong>Send ₹1 to this ID before any customer does.</strong> Check the name
+                            that comes back is the right person. A valid-looking ID that belongs to
+                            nobody fails later, in the customer&apos;s payment app, as
+                            &ldquo;something went wrong&rdquo;.
+                          </p>
                         </div>
                       </div>
 
