@@ -319,10 +319,17 @@ export default function App() {
   // or delete the entire orders/customers tables from devtools regardless of any RLS
   // that may or may not have been configured. The API now checks a signed session
   // token on every request instead.
+  // Every list below insists on an array before it reaches state. A 200 carrying
+  // something else — an error object, a proxy's HTML, a half-written response — used to
+  // land straight in `orders`, and the first `.filter` on it threw during render and
+  // took the entire app down to a white screen. A shop losing its whole app because one
+  // response came back malformed is not a trade worth making for two words of code.
+  const asList = <T,>(data: unknown): T[] => Array.isArray(data) ? data as T[] : [];
+
   const fetchMyOrders = (token: string) => {
     fetch(`${API_URL}/orders/mine`, { headers: { 'Authorization': `Bearer ${token}` } })
       .then(res => res.ok ? res.json() : [])
-      .then(data => setOrders(data))
+      .then(data => setOrders(asList<Order>(data)))
       .catch(err => console.error('Failed to fetch orders:', err));
   };
 
@@ -339,14 +346,14 @@ export default function App() {
 
     fetch(`${API_URL}/orders${scope}`, auth)
       .then(res => res.ok ? res.json() : [])
-      .then(data => setOrders(data))
+      .then(data => setOrders(asList<Order>(data)))
       .catch(err => console.error('Failed to fetch orders:', err));
 
     if (role !== 'admin') return;
 
     fetch(`${API_URL}/customers`, auth)
       .then(res => res.ok ? res.json() : [])
-      .then(data => setCustomers(data))
+      .then(data => setCustomers(asList<CustomerProfile>(data)))
       .catch(err => console.error('Failed to fetch customers:', err));
 
     fetch(`${API_URL}/orders/stats`, auth)
@@ -2150,8 +2157,8 @@ export default function App() {
         >
           Add
         </button>
-        <button onClick={dismissInstallHint} aria-label="Not now" className="text-white/50 hover:text-white shrink-0 p-1">
-          <X className="size-4" />
+        <button onClick={dismissInstallHint} className="text-white/60 hover:text-white shrink-0 px-2 py-1 text-[11px] font-bold">
+          Not now
         </button>
       </div>
     </div>
@@ -2273,7 +2280,7 @@ export default function App() {
                   <div className="absolute top-12 right-0 w-64 bg-gray-50 border border-gray-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
                     <div className="p-3 border-b border-gray-200 flex justify-between items-center bg-white">
                       <span className="text-xs font-bold text-gray-900 uppercase tracking-widest">Notifications</span>
-                      <button onClick={() => setShowNotifications(false)}><X className="size-3 text-gray-500" /></button>
+                      <button onClick={() => setShowNotifications(false)} className="text-[11px] font-bold text-gray-500 hover:text-gray-900 px-1">Close</button>
                     </div>
                     <div className="max-h-60 overflow-y-auto">
                       {orders.filter(o => o.customerPhone === currentCustomer.phone).length === 0 ? (
@@ -2385,9 +2392,10 @@ export default function App() {
                       </div>
                       <button 
                         onClick={() => setViewMode('customer')}
-                        className="bg-gray-200 p-2 rounded-full hover:bg-gray-300"
+                        className="bg-gray-200 hover:bg-gray-300 rounded-full px-3 py-2 flex items-center gap-1.5 text-gray-700"
                       >
-                        <X className="size-4" />
+                        <X className="size-3.5" />
+                        <span className="text-[12px] font-bold">Exit</span>
                       </button>
                     </div>
 
@@ -2676,9 +2684,10 @@ export default function App() {
                                 }
                               }}
                               aria-label="Back"
-                              className="p-2 -ml-2 rounded-full text-blue-700 hover:bg-blue-100/60 transition-colors"
+                              className="flex items-center gap-1 pl-2 pr-3 py-2 -ml-2 rounded-full text-blue-700 hover:bg-blue-100/60 transition-colors"
                             >
                               <ArrowLeft className="size-4" />
+                              <span className="text-[12px] font-bold">Back</span>
                             </button>
                           )}
                           <div className="flex items-center gap-2">
@@ -2914,10 +2923,11 @@ export default function App() {
                       ) : (
                         <div className="flex items-center gap-3">
                           <button 
-                            onClick={() => setCustomerActiveTab('home')} 
-                            className="p-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-500 hover:text-blue-700 transition-colors"
+                            onClick={() => setCustomerActiveTab('home')}
+                            className="flex items-center gap-1 pl-2 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-600 hover:text-blue-700 transition-colors"
                           >
                             <ArrowLeft className="size-4" />
+                            <span className="text-[12px] font-bold">Back</span>
                           </button>
                           <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">
                             {customerActiveTab === 'order' ? 'Place Order' : 
@@ -3280,8 +3290,9 @@ export default function App() {
                         <div className="flex flex-col gap-4 text-left max-h-[500px] overflow-y-auto pb-6 pr-1">
                           
                           <div className="flex items-center gap-2 mb-1">
-                            <button onClick={() => setCustomerActiveTab('home')} className="p-1 hover:bg-gray-200 rounded-lg">
-                              <ArrowLeft className="size-4 text-gray-500" />
+                            <button onClick={() => setCustomerActiveTab('home')} className="flex items-center gap-1 pl-1 pr-2 py-1 hover:bg-gray-200 rounded-lg text-gray-600">
+                              <ArrowLeft className="size-4" />
+                              <span className="text-[12px] font-bold">Back</span>
                             </button>
                             <h3 className="text-sm font-bold text-gray-900">Refer & Earn</h3>
                           </div>
@@ -3389,11 +3400,11 @@ export default function App() {
                       {/* PLACE ORDER TAB */}
                       {customerActiveTab === 'order' && (
                         <div className="flex flex-col gap-4 text-left">
+                          {/* No Back here: the page header above this already carries one,
+                               and two stacked Back buttons on the one screen a customer
+                               has to get through is a reason to hesitate, not a kindness. */}
                           <div className="flex items-center gap-2 mb-1">
-                            <button onClick={() => setCustomerActiveTab('home')} className="p-1 hover:bg-gray-200 rounded-lg">
-                              <ArrowLeft className="size-4 text-gray-500" />
-                            </button>
-                            <h3 className="text-sm font-bold text-gray-900">Schedule Ironing Pickup</h3>
+                            <h3 className="text-sm font-bold text-gray-900">Schedule a Pickup</h3>
                           </div>
 
                           {/* Address Details Card */}
@@ -3473,9 +3484,24 @@ export default function App() {
 
                           {/* Iztri-Style Service Selection Carousel */}
                           <div className="flex flex-col gap-2 mt-2">
+                            {/* A first-time customer taps straight into the item list and
+                                assumes ironing is all there is — which on this shop's
+                                board hides eleven dry-cleaning rates, a ₹1000 carpet
+                                among them. Naming what they are looking at, and saying
+                                plainly that the other two are a tap away, is the whole
+                                difference between a ₹10 order and a ₹1000 one. */}
                             <div className="flex justify-between items-end">
-                              <label className="text-[11px] font-bold text-gray-900 tracking-wide">Select Service</label>
+                              <label className="text-[11px] font-bold text-gray-900 tracking-wide">
+                                Step 1 — Choose a service
+                              </label>
+                              <span className="text-[11px] font-bold text-blue-700">{selectedService}</span>
                             </div>
+                            {servicesOffered.size > 1 && (
+                              <p className="text-[11px] text-gray-500 leading-snug -mt-1">
+                                Showing <strong className="text-gray-900">{selectedService}</strong> prices.
+                                Tap {[...servicesOffered].filter(s => s !== selectedService).join(' or ')} below for those.
+                              </p>
+                            )}
                             <div className="flex gap-4 overflow-x-auto pb-4 pt-1 scrollbar-hide -mx-2 px-2 snap-x">
                               {[
                                 {name: 'Ironing', desc: 'Crisp pressing', img: '/hero_banner.png'},
@@ -3577,6 +3603,10 @@ export default function App() {
 
                           {/* Garment Categorized Selection */}
                           <div className="flex flex-col gap-2 mt-2">
+
+                            <label className="text-[11px] font-bold text-gray-900 tracking-wide">
+                              Step 2 — Add your clothes
+                            </label>
 
                             <div className="flex overflow-x-auto scrollbar-hide pb-3 -mx-2 px-2 gap-3 border-b border-gray-200">
                               {Array.from(new Set(priceList.filter(p => p.serviceType === selectedService).map(p => p.category)))
@@ -3978,8 +4008,9 @@ export default function App() {
                         <div className="flex flex-col gap-4 text-left max-h-[500px] overflow-y-auto pb-6 pr-1">
                           
                           <div className="flex items-center gap-2 mb-1">
-                            <button onClick={() => setCustomerActiveTab('home')} className="p-1 hover:bg-gray-200 rounded-lg">
-                              <ArrowLeft className="size-4 text-gray-500" />
+                            <button onClick={() => setCustomerActiveTab('home')} className="flex items-center gap-1 pl-1 pr-2 py-1 hover:bg-gray-200 rounded-lg text-gray-600">
+                              <ArrowLeft className="size-4" />
+                              <span className="text-[12px] font-bold">Back</span>
                             </button>
                             <h3 className="text-sm font-bold text-gray-900">Help & Support</h3>
                           </div>
@@ -4123,8 +4154,9 @@ export default function App() {
                       {customerActiveTab === 'subscriptions' && (
                         <div className="flex flex-col gap-4 text-left">
                           <div className="flex items-center gap-2 mb-1">
-                            <button onClick={() => setCustomerActiveTab('home')} className="p-1 hover:bg-gray-200 rounded-lg">
-                              <ArrowLeft className="size-4 text-gray-500" />
+                            <button onClick={() => setCustomerActiveTab('home')} className="flex items-center gap-1 pl-1 pr-2 py-1 hover:bg-gray-200 rounded-lg text-gray-600">
+                              <ArrowLeft className="size-4" />
+                              <span className="text-[12px] font-bold">Back</span>
                             </button>
                             <h3 className="text-sm font-bold text-gray-900">PressGo Prime Plans</h3>
                           </div>
@@ -4168,8 +4200,9 @@ export default function App() {
                       {customerActiveTab === 'profile' && currentCustomer && (
                         <div className="flex flex-col gap-4 text-left pb-6 pr-1 animate-fade-in">
                           <div className="flex items-center gap-2 mb-1">
-                            <button onClick={() => setCustomerActiveTab('home')} className="p-1 hover:bg-gray-200 rounded-lg">
-                              <ArrowLeft className="size-4 text-gray-500" />
+                            <button onClick={() => setCustomerActiveTab('home')} className="flex items-center gap-1 pl-1 pr-2 py-1 hover:bg-gray-200 rounded-lg text-gray-600">
+                              <ArrowLeft className="size-4" />
+                              <span className="text-[12px] font-bold">Back</span>
                             </button>
                             <h3 className="text-sm font-bold text-gray-900 font-sans">My Profile</h3>
                           </div>
