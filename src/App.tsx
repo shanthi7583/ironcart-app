@@ -453,6 +453,48 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionToken, viewMode]);
+
+  // Nothing told the shop an order had arrived. The list loaded once at sign-in and then
+  // sat there, so the only way to find a new order was to think to pull the page down —
+  // which means the first a shop hears of a booking could be the customer ringing to ask
+  // why nobody came. This checks every 45 seconds while a staff screen is open and says
+  // so when something lands. New orders are merged in rather than replacing the list, so
+  // older history pulled in through "Show older orders" stays put.
+  const knownOrderIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const isStaffScreen = viewMode === 'rider' || viewMode === 'dual' || viewMode === 'admin';
+    if (!sessionToken || !isStaffScreen) {
+      knownOrderIds.current = null;
+      return;
+    }
+    const scope = viewMode === 'rider' ? '?status=open' : '';
+    const check = () => {
+      fetch(`${API_URL}/orders${scope}`, { headers: { 'Authorization': `Bearer ${sessionToken}` } })
+        .then(res => res.ok ? res.json() : null)
+        .then((fresh: Order[] | null) => {
+          if (!fresh) return;
+          const seen = knownOrderIds.current;
+          if (seen) {
+            const arrived = fresh.filter(o => !seen.has(o.id));
+            if (arrived.length > 0) {
+              setOrders(prev => {
+                const held = new Set(prev.map(o => o.id));
+                return [...arrived.filter(o => !held.has(o.id)), ...prev];
+              });
+              triggerNotification(arrived.length === 1
+                ? `🔔 New order from ${arrived[0].customerName} — ${arrived[0].apartmentNo || arrived[0].address}`
+                : `🔔 ${arrived.length} new orders have come in`);
+            }
+          }
+          knownOrderIds.current = new Set(fresh.map(o => o.id));
+        })
+        .catch(() => { /* a dropped poll is not worth interrupting anyone about */ });
+    };
+    check();
+    const timer = setInterval(check, 45000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionToken, viewMode]);
   const [customerActiveTab, setCustomerActiveTab] = useState<'home' | 'order' | 'prices' | 'history' | 'support' | 'subscriptions' | 'rewards' | 'notifications' | 'profile'>('home');
   const [adminActiveTab, setAdminActiveTab] = useState<'overview' | 'orders' | 'prices' | 'customers' | 'settings' | 'offers'>('overview');
   const userSubscription = currentCustomer?.activePlan || 'None';
@@ -2253,6 +2295,23 @@ export default function App() {
                               <div className="text-xs text-gray-700 truncate">{order.apartmentNo}, {order.address}</div>
                             </div>
 
+                            {/* When the customer asked to be collected. The card showed who
+                                and where but never when, so the only way to plan a round was
+                                to open each order in the admin screen. */}
+                            <div className="bg-blue-50 border border-blue-100 p-2.5 rounded-xl flex items-center gap-2">
+                              <Clock className="size-4 text-blue-700 shrink-0" />
+                              <div className="text-xs text-blue-900">
+                                <span className="font-bold">{order.pickupDate}</span>
+                                {order.pickupTime && <span className="text-blue-800"> · {order.pickupTime}</span>}
+                              </div>
+                            </div>
+
+                            {order.specialInstructions && (
+                              <div className="bg-amber-50 border border-amber-200 p-2.5 rounded-xl text-[11px] text-amber-900 italic">
+                                “{order.specialInstructions}”
+                              </div>
+                            )}
+
                             <div className="grid grid-cols-2 gap-2 mt-1">
                               <a 
                                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.apartmentNo + ', ' + order.address)}`}
@@ -2996,8 +3055,8 @@ export default function App() {
                             />
                             <div className="absolute inset-0 bg-gradient-to-r from-blue-600/90 via-blue-500/70 to-teal-500/40"></div>
                             <div className="relative z-10 h-full flex flex-col justify-center p-4">
-                              <h3 className="font-display text-white font-semibold text-lg tracking-wide leading-tight break-words whitespace-normal drop-shadow-md">Refer &amp; Earn ₹50</h3>
-                              <p className="text-[11px] text-white/90 mt-0.5">Invite a friend, you both get rewarded</p>
+                              <h3 className="font-display text-white font-semibold text-lg tracking-wide leading-tight break-words whitespace-normal drop-shadow-md">Refer &amp; Earn ₹25</h3>
+                              <p className="text-[11px] text-white/90 mt-0.5">Invite a friend, get ₹25 in your wallet</p>
                             </div>
                             <div className="absolute right-3 bottom-3 opacity-90">
                               <Gift className="size-6 text-white drop-shadow-md" />
@@ -3110,9 +3169,9 @@ export default function App() {
                             <div className="size-16 bg-gradient-to-tr from-blue-500 to-teal-500 rounded-full flex items-center justify-center shadow-lg shadow-blue-500/20 mb-3 relative z-10 shrink-0">
                               <Gift className="size-8 text-white" />
                             </div>
-                            <h2 className="text-base font-black text-white relative z-10 tracking-tight leading-tight break-words whitespace-normal">Earn ₹50 Per Friend</h2>
+                            <h2 className="text-base font-black text-white relative z-10 tracking-tight leading-tight break-words whitespace-normal">Earn ₹25 Per Friend</h2>
                             <p className="text-xs text-gray-300 mt-2 relative z-10 max-w-[250px] leading-relaxed">
-                              Invite your friends to PressGo. When they complete their first order, you <strong className="text-white">both get ₹50</strong> added to your wallets!
+                              Invite your friends to PressGo. When they complete their first order, <strong className="text-white">you get ₹25</strong> in your wallet.
                             </p>
                           </div>
 
@@ -3125,7 +3184,11 @@ export default function App() {
                             
                             <button
                               onClick={() => {
-                                const text = `Hey! Use my code ${currentCustomer.referralCode || 'PRESSGO-NEW'} to get ₹50 off your first PressGo ironing & laundry order! 🧺✨\nDownload the app and sign up now!`;
+                                // No longer promises the friend a discount: the reward goes
+                                // to the person sharing the code, so the invitation says
+                                // what the app is rather than offering money that no longer
+                                // arrives.
+                                const text = `Hey! I use PressGo for ironing and laundry — pickup and delivery to your door. Use my code ${currentCustomer.referralCode || 'PRESSGO-NEW'} when you sign up. 🧺✨\n${window.location.origin}`;
                                 const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
                                 window.open(whatsappUrl, '_blank');
                               }}

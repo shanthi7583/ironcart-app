@@ -475,6 +475,11 @@ const BASE_GARMENTS = [
   { name: 'Carpet', price: 600, category: 'Household', services: ['Dry Cleaning'] },
 ];
 
+// Paid once per referral, to the person who did the referring, when the friend they
+// brought in has their first order delivered. Named here so the amount is in one place
+// rather than scattered through the credit, the ledger line and the message.
+const REFERRAL_REWARD = 25;
+
 const DEFAULT_PRICE_LIST = [];
 BASE_GARMENTS.forEach(item => {
   // Most garments take all three services. A few only make sense for one — nobody irons
@@ -1750,26 +1755,22 @@ app.patch('/api/orders/:id/status', authMiddleware, async (req, res) => {
           if (!countError && count === 1) {
             const { data: cData } = await supabase.from('customers').select('referred_by, wallet_balance').eq('phone', order.customerPhone).single();
             if (cData && cData.referred_by) {
-              // Reward new customer — Supabase errors don't throw, so the outer
-              // try/catch alone can't see them; check explicitly and skip the
-              // "you got ₹50" message if the credit didn't actually happen.
-              const { error: creditError } = await supabase.from('customers').update({ wallet_balance: (cData.wallet_balance || 0) + 50 }).eq('phone', order.customerPhone);
-              if (creditError) {
-                console.error('Referral credit (new customer) failed:', creditError.message);
-              } else {
-                await logWalletTransaction(order.customerPhone, 'credit', 50, 'Referral reward — your first order');
-                waitUntil(sendNotification('whatsapp', order.customerPhone, `🎉 Congratulations! ₹50 has been added to your PressGo wallet for completing your first referred order!`));
-              }
-
-              // Reward referrer
+              // Only the person who did the referring is paid. The shop agreed to one
+              // reward of ₹25, not two of ₹50: the friend who brings someone in is the
+              // one being thanked, and the newcomer already had a reason to come. At the
+              // shop's own rates that is two and a half shirts' work per referral, which
+              // is the most a shop this size can carry.
               const { data: refData } = await supabase.from('customers').select('wallet_balance, phone').eq('referral_code', cData.referred_by).single();
               if (refData) {
-                const { error: referrerCreditError } = await supabase.from('customers').update({ wallet_balance: (refData.wallet_balance || 0) + 50 }).eq('phone', refData.phone);
+                // Supabase errors don't throw, so the outer try/catch alone can't see
+                // them; check explicitly and skip the "you got ₹25" message when the
+                // credit did not actually happen.
+                const { error: referrerCreditError } = await supabase.from('customers').update({ wallet_balance: (refData.wallet_balance || 0) + REFERRAL_REWARD }).eq('phone', refData.phone);
                 if (referrerCreditError) {
                   console.error('Referral credit (referrer) failed:', referrerCreditError.message);
                 } else {
-                  await logWalletTransaction(refData.phone, 'credit', 50, `Referral reward — ${order.customerName} completed their first order`);
-                  waitUntil(sendNotification('whatsapp', refData.phone, `🎉 Great news! Your friend ${order.customerName} completed their first order. ₹50 has been added to your wallet!`));
+                  await logWalletTransaction(refData.phone, 'credit', REFERRAL_REWARD, `Referral reward — ${order.customerName} completed their first order`);
+                  waitUntil(sendNotification('whatsapp', refData.phone, `🎉 Great news! Your friend ${order.customerName} completed their first order. ₹${REFERRAL_REWARD} has been added to your wallet!`));
                 }
               }
             }
