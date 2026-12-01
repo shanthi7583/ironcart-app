@@ -174,6 +174,57 @@ const canPickUpiApp = () =>
 const upiAppUri = (pkg: string, vpa: string, payee?: string, amount?: number) =>
   `intent://${upiPayUri(vpa, payee, amount).replace(/^upi:\/\//, '')}#Intent;scheme=upi;package=${pkg};end`;
 
+// The basket, kept on the phone.
+//
+// Paying by UPI means leaving the browser entirely, and a phone short on memory is free
+// to discard the page while the customer is in their payment app. Without this they come
+// back to an empty basket having already paid: the money has reached the shop, no order
+// exists, and nothing in the app knows to look. It is the worst outcome on the checkout
+// screen, and it gets likelier the longer the payment takes.
+//
+// Only the basket itself. Name, phone and address come from the signed-in customer, and
+// nothing here is worth keeping beyond a day — somebody returning on Thursday to
+// Monday's half-finished order wants a fresh start, not a surprise.
+const BASKET_KEY = 'pressgo_basket';
+const BASKET_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+type SavedBasket = {
+  items: { [key: string]: number };
+  service: 'Ironing' | 'Dry Cleaning' | 'Laundry';
+  speed: 'Normal' | 'Express' | 'Urgent';
+  notes: string;
+};
+
+// Read once, at load. Every field is checked rather than trusted: this is the only place
+// where data the page did not create this session becomes React state, and a value that
+// came back wrong — hand-edited, half-written, left by an older build — must not take the
+// checkout screen down with it.
+const savedBasket: SavedBasket | null = (() => {
+  try {
+    const raw = localStorage.getItem(BASKET_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return null;
+    if (typeof saved.at !== 'number' || Date.now() - saved.at > BASKET_MAX_AGE_MS) return null;
+
+    const items: { [key: string]: number } = {};
+    for (const [k, v] of Object.entries(saved.items || {})) {
+      // Unknown garments are dropped by buildCartItems against the live catalogue, so
+      // only the shape has to hold up here.
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) items[k] = Math.min(Math.floor(v), 99);
+    }
+    if (Object.keys(items).length === 0) return null;
+
+    const service = ['Ironing', 'Dry Cleaning', 'Laundry'].includes(saved.service) ? saved.service : 'Ironing';
+    const speed = ['Normal', 'Express', 'Urgent'].includes(saved.speed) ? saved.speed : 'Normal';
+    return { items, service, speed, notes: typeof saved.notes === 'string' ? saved.notes.slice(0, 500) : '' };
+  } catch {
+    // A private window, blocked site data, or storage that is simply full. The checkout
+    // works without this; it just gets no second chance.
+    return null;
+  }
+})();
+
 // The number written on a physical bag tag. ORD-481920 collected in three bags is
 // tagged 481920-1, 481920-2, 481920-3: the stem says whose it is, the suffix says
 // which of their bags, and nothing has to be stored or kept in sync because both come
@@ -744,7 +795,7 @@ export default function App() {
   const [isEmailBusy, setIsEmailBusy] = useState(false);
 
   // Customer Placing Order State
-  const [selectedService, setSelectedService] = useState<'Ironing' | 'Dry Cleaning' | 'Laundry'>('Ironing');
+  const [selectedService, setSelectedService] = useState<'Ironing' | 'Dry Cleaning' | 'Laundry'>(savedBasket?.service ?? 'Ironing');
 
   // A service is on offer when the catalogue actually carries prices for it, rather
   // than when somebody remembers to flip a flag. Dry Cleaning and Laundry were both
@@ -769,7 +820,7 @@ export default function App() {
     processingPerGarment: number; deliveryCostPerTrip: number; avgBasketSize: number; targetMarginPct: number;
   } | null>(null);
 
-  const [orderSpeed, setOrderSpeed] = useState<'Normal' | 'Express' | 'Urgent'>('Normal');
+  const [orderSpeed, setOrderSpeed] = useState<'Normal' | 'Express' | 'Urgent'>(savedBasket?.speed ?? 'Normal');
   const [pickupDate, setPickupDate] = useState('');
   const [pickupTime, setPickupTime] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
@@ -841,8 +892,27 @@ export default function App() {
       setOrderAddress('');
     }
   }, [currentCustomer]);
-  const [selectedItems, setSelectedItems] = useState<{ [key: string]: number }>({});
-  const [specialInstructions, setSpecialInstructions] = useState('');
+  const [selectedItems, setSelectedItems] = useState<{ [key: string]: number }>(savedBasket?.items ?? {});
+  const [specialInstructions, setSpecialInstructions] = useState(savedBasket?.notes ?? '');
+
+  // Written on every change, so the basket on disk is never older than the one on
+  // screen — the page can be discarded at any moment without warning. Cleared the
+  // instant the basket empties, which includes the order being placed successfully.
+  useEffect(() => {
+    try {
+      if (!Object.values(selectedItems).some(q => q > 0)) {
+        localStorage.removeItem(BASKET_KEY);
+        return;
+      }
+      localStorage.setItem(BASKET_KEY, JSON.stringify({
+        at: Date.now(),
+        items: selectedItems,
+        service: selectedService,
+        speed: orderSpeed,
+        notes: specialInstructions,
+      }));
+    } catch { /* nothing to remember it with; the checkout still works */ }
+  }, [selectedItems, selectedService, orderSpeed, specialInstructions]);
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Card' | 'COD' | 'Wallet' | 'NetBanking'>('UPI');
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<Order | null>(null);
