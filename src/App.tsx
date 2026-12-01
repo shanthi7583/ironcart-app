@@ -464,7 +464,12 @@ export default function App() {
             // refuse a payment whose payee name does not match the one behind the
             // address — which fails at the moment of sending, after everything on
             // screen has looked correct.
-            const [phone, id, payeeName] = upiRow.icon.split('|');
+            // Trimmed on the way in as well as on the way out. A stray space around the
+            // address survives into the Copy button, and a customer who pastes
+            // " 9964466253@ybl " into Google Pay is told the ID does not exist — which
+            // looks exactly like a wrong address and sends everyone hunting in the wrong
+            // place.
+            const [phone, id, payeeName] = upiRow.icon.split('|').map((s: string) => (s || '').trim());
             setUpiDetails({ phone, id, payeeName: payeeName || '' });
           }
           const supportRow = data.find((p: any) => p.category === 'system' && (p.item_name === 'support_contact' || p.name === 'support_contact'));
