@@ -20,11 +20,19 @@ const OUT = 'C:/Users/shant/Demo/ironing-app/public/marketing/print';
 
 // Hardcoded, not fetched: the app gates upi_details out of the public /api/prices
 // response, so there is no unauthenticated endpoint to read this from. The consequence
-// is that changing the shop's UPI ID in the admin panel does NOT update this card —
-// it has to be re-run and reprinted. Checked against a real payment: a Google Pay
-// transfer to this address settled to "NAGARAJA S".
-const VPA = '9964466253@ybl';
-const PAYEE = 'NAGARAJA S';
+// is that changing the UPI ID in the admin panel does NOT update this card — it has to
+// be re-run and reprinted.
+//
+// This is PressGo's own address, not the ironing shop's. PressGo takes the payment and
+// pays the shop for the work, so the customer's money belongs here. Having direct UPI
+// land in one account while Cashfree settles to another would split one business's
+// takings across two people depending on which button the customer pressed.
+//
+// PAYEE must match the name the bank holds against this address, because some banks
+// refuse a payment whose payee name disagrees and it fails at the moment of sending.
+// Send a rupee to it and read the name back before printing a stack of these.
+const VPA = 'shanthi.jayaraman7@okaxis';
+const PAYEE = 'SHANTHI JAYARAMAN';
 const SHOP_PHONE = '99644 66253';
 
 // The same shape the server accepts, because a printed QR carrying a malformed or
