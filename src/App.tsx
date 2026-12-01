@@ -144,6 +144,35 @@ const upiPayUri = (vpa: string, payee?: string, amount?: number) => {
 const upiQrSrc = (vpa: string, size: number, payee?: string, amount?: number) =>
   `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa, payee, amount))}`;
 
+// Which app the payment is handed to.
+//
+// A plain upi:// link goes to whichever app the phone has set as default for that
+// scheme. On some phones that is WhatsApp Pay, which fails with "something went wrong"
+// and no indication that the address was fine and only the app was wrong — so the
+// customer concludes the app is broken, which is a fair conclusion from what they saw.
+//
+// Android Chrome can name the target: an intent:// URL carries a package, and Chrome
+// launches that package. Documented at developer.chrome.com/docs/android/intents, and
+// it is the same shape every Indian gateway uses for UPI intent. It must be triggered
+// by a real tap — Chrome refuses one fired from a timer.
+//
+// Deliberately no S.browser_fallback_url: the cart lives in React state and is not
+// persisted, so sending Chrome back to this page would hand the customer an empty
+// basket. A tap that does nothing is better than a tap that quietly discards an order.
+const UPI_APPS = [
+  { label: 'PhonePe', pkg: 'com.phonepe.app' },
+  { label: 'Google Pay', pkg: 'com.google.android.apps.nbu.paisa.user' },
+  { label: 'Paytm', pkg: 'net.one97.paytm' },
+] as const;
+
+// Capacitor's WebView is excluded too: a custom scheme there is the native layer's
+// business, not a link's, and it is untested — so those builds get the copy route.
+const canPickUpiApp = () =>
+  /android/i.test(navigator.userAgent) && !Capacitor.isNativePlatform();
+
+const upiAppUri = (pkg: string, vpa: string, payee?: string, amount?: number) =>
+  `intent://${upiPayUri(vpa, payee, amount).replace(/^upi:\/\//, '')}#Intent;scheme=upi;package=${pkg};end`;
+
 // The number written on a physical bag tag. ORD-481920 collected in three bags is
 // tagged 481920-1, 481920-2, 481920-3: the stem says whose it is, the suffix says
 // which of their bags, and nothing has to be stored or kept in sync because both come
@@ -4681,31 +4710,73 @@ export default function App() {
                         <span>📱 Direct UPI Transfer</span>
                       </div>
                       
-                      {/* One action, and the amount filled in.
+                      {/* One action per platform, and the amount filled in.
 
                           This screen used to offer four routes at once — copy the ID, open
                           an app, scan a code, type a reference — because each one failed on
-                          some phone and I answered every failure by adding another option.
-                          Four ways to do a thing reads as no way to do it. So: one button,
-                          with the amount already in the intent so nobody reads a total off
-                          one screen and types it into another, and the rest kept for the
-                          customer who comes back because the button did not work.
+                          some phone and every failure was answered by adding another
+                          option. Four ways to do a thing reads as no way to do it.
 
-                          What the button cannot do is guarantee which app opens. A upi://
-                          link goes to whichever app the phone has set as default, and that
-                          is sometimes WhatsApp Pay, which fails with "something went wrong"
-                          and no hint that the address was fine and only the app was wrong.
-                          A web page cannot ask for PhonePe. Hence the fallback below, which
-                          works in every app at the cost of two more taps. */}
-                      <a
-                        href={upiPayUri(upiDetails.id, upiDetails.payeeName, confirmedQuote?.total ?? calculateTotals().total)}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-center text-white py-3.5 rounded-xl font-bold text-sm transition-colors"
-                      >
-                        Pay ₹{confirmedQuote?.total ?? calculateTotals().total} with UPI
-                      </a>
-                      <p className="text-[11px] text-gray-500 leading-snug -mt-0.5 text-center">
-                        Opens your UPI app with the amount filled in.
-                      </p>
+                          The split is because the platforms genuinely differ. On Android
+                          the page can name the app it wants, so it asks which one the
+                          customer has and goes straight there. On iOS it cannot: a upi://
+                          link lands in whatever app claimed the scheme, which on a real
+                          iPhone opened an app that then failed outright. Offering that as
+                          the main action on iOS is offering a trap, so there the copy
+                          route — which works in every app, every time, for two more taps
+                          — is the main action and the link is demoted into the
+                          disclosure. */}
+                      {canPickUpiApp() ? (
+                        <>
+                          <div className="text-[11px] font-bold text-gray-700">
+                            Pay ₹{confirmedQuote?.total ?? calculateTotals().total} — tap the app you use
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {UPI_APPS.map(app => (
+                              <a
+                                key={app.pkg}
+                                href={upiAppUri(app.pkg, upiDetails.id, upiDetails.payeeName, confirmedQuote?.total ?? calculateTotals().total)}
+                                className="bg-blue-600 hover:bg-blue-700 text-center text-white py-3 rounded-xl font-bold text-[12px] leading-tight transition-colors"
+                              >
+                                {app.label}
+                              </a>
+                            ))}
+                          </div>
+                          <p className="text-[11px] text-gray-500 leading-snug text-center">
+                            Opens with the amount filled in. Nothing happened? You don&apos;t
+                            have that app — use another, or copy the ID below.
+                          </p>
+                        </>
+                      ) : (
+                        // iPhone, and anything else that cannot name an app. A upi:// link
+                        // here lands wherever the phone decides, so the reliable route
+                        // leads instead of hiding behind a disclosure.
+                        <>
+                          <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-col gap-2">
+                            <div className="text-[11px] font-bold text-blue-900">
+                              Pay ₹{confirmedQuote?.total ?? calculateTotals().total} to this UPI ID
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 min-w-0 font-bold text-blue-700 select-all truncate bg-white rounded-lg px-2.5 py-2 border border-blue-200">
+                                {upiDetails.id}
+                              </div>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(upiDetails.id)
+                                    .then(() => triggerNotification('UPI ID copied — now open PhonePe or Google Pay'))
+                                    .catch(() => customAlert('Could not copy. Press and hold the ID to select it.'));
+                                }}
+                                className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-lg"
+                              >
+                                Copy
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-blue-900/80 leading-snug">
+                              Copy it, open PhonePe or Google Pay, paste it and pay ₹{confirmedQuote?.total ?? calculateTotals().total}.
+                            </p>
+                          </div>
+                        </>
+                      )}
 
                       {/* The step customers miss. Paying in another app does not place the
                           order — the money goes straight to the shop and PressGo never
@@ -4722,27 +4793,43 @@ export default function App() {
 
                       <details className="bg-gray-50 rounded-xl px-3 py-2">
                         <summary className="text-[11px] font-bold text-gray-700 cursor-pointer">
-                          Button didn't work, or paying another way?
+                          Didn&apos;t work, or paying another way?
                         </summary>
                         <div className="flex flex-col gap-3 pt-3">
-                          <div>
-                            <div className="text-[11px] font-bold text-gray-700 mb-1.5">Pay this UPI ID from any app</div>
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 min-w-0 font-bold text-blue-700 select-all truncate bg-white rounded-lg px-2.5 py-2 border border-gray-200">
-                                {upiDetails.id}
+                          {/* Only where it is not already the main action, or it appears
+                              twice on the same screen. */}
+                          {canPickUpiApp() && (
+                            <div>
+                              <div className="text-[11px] font-bold text-gray-700 mb-1.5">Pay this UPI ID from any app</div>
+                              <div className="flex items-center gap-2">
+                                <div className="flex-1 min-w-0 font-bold text-blue-700 select-all truncate bg-white rounded-lg px-2.5 py-2 border border-gray-200">
+                                  {upiDetails.id}
+                                </div>
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(upiDetails.id)
+                                      .then(() => triggerNotification('UPI ID copied — now open PhonePe or Google Pay'))
+                                      .catch(() => customAlert('Could not copy. Press and hold the ID to select it.'));
+                                  }}
+                                  className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-lg"
+                                >
+                                  Copy
+                                </button>
                               </div>
-                              <button
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(upiDetails.id)
-                                    .then(() => triggerNotification('UPI ID copied — now open PhonePe or Google Pay'))
-                                    .catch(() => customAlert('Could not copy. Press and hold the ID to select it.'));
-                                }}
-                                className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-lg"
-                              >
-                                Copy
-                              </button>
                             </div>
-                          </div>
+                          )}
+
+                          {/* iOS only. Kept because it does work on some iPhones, demoted
+                              because on others it opens an app that fails, and a customer
+                              who meets that first concludes the app is broken. */}
+                          {!canPickUpiApp() && (
+                            <a
+                              href={upiPayUri(upiDetails.id, upiDetails.payeeName, confirmedQuote?.total ?? calculateTotals().total)}
+                              className="w-full bg-white hover:bg-gray-100 text-center text-gray-900 py-2.5 rounded-lg font-semibold border border-gray-200 text-xs transition-colors"
+                            >
+                              Try opening a UPI app directly
+                            </a>
+                          )}
 
                           {/* A customer ordering on their phone cannot scan a code shown on
                               that same phone. This is for a second device, or the shop. */}
