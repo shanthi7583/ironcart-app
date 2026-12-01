@@ -42,6 +42,9 @@ const CASHFREE_SECRET_KEY = process.env.CASHFREE_SECRET_KEY;
 const CASHFREE_ENV = process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox';
 const CASHFREE_BASE_URL = CASHFREE_ENV === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 const cashfreeConfigured = !!(CASHFREE_APP_ID && CASHFREE_SECRET_KEY);
+// Marks orders paid that nobody has paid for. Only ever for showing the app to someone;
+// a deployment that takes real orders must leave this unset.
+const DEMO_PAYMENTS = process.env.DEMO_PAYMENTS === '1';
 if (cashfreeConfigured) {
   console.log(`✅ Cashfree Payment Gateway Initialized (${CASHFREE_ENV} mode).`);
 } else {
@@ -1801,9 +1804,20 @@ app.post('/api/orders', authMiddleware, requireRole('customer', 'admin', 'rider'
       // exact order was fully paid, and for the amount our own quote says it costs.
       const confirmedAmount = await fetchConfirmedCashfreeAmount(cashfreeOrderId);
       paymentStatus = (confirmedAmount !== null && Math.abs(confirmedAmount - quote.total) < 0.01) ? 'Paid' : 'Pending';
-    } else {
-      // No live gateway configured — we're in demo mode, nothing real to verify.
+    } else if (DEMO_PAYMENTS) {
+      // Explicitly asked for, and never the default. This marks an order paid that
+      // nobody has paid for, which is only ever right when showing the app to someone.
       paymentStatus = 'Paid';
+    } else {
+      // No gateway configured at all — the shop takes UPI and cash only.
+      //
+      // This used to mark the order Paid, on the reasoning that there was nothing to
+      // verify against. In a real shop that is money lost on every order: the customer
+      // places it, the app says Paid, and nobody ever asks them for the amount.
+      //
+      // Nothing can confirm this payment, so nothing claims to. The order stays Pending
+      // until the shop marks it paid, which is the same way a cash order works.
+      paymentStatus = 'Pending';
     }
   }
 
