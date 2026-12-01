@@ -35,9 +35,13 @@ import java.util.Locale;
  * The status comes from the payment app on the same device. It is not signed and nothing
  * here can check it against the bank, because the money goes to a personal VPA and there
  * is no API to ask. A modified device can claim SUCCESS for a payment that never
- * happened. So this is a strong hint, not proof: the caller is expected to record the
- * reference and leave the order unpaid until a human confirms the money arrived. Google
- * and PhonePe both say the same thing about their own flows — verify before fulfilling.
+ * happened. Google and PhonePe both say the same thing about their own flows — verify
+ * before fulfilling — and here there is nothing to verify against.
+ *
+ * The shop has chosen to accept that: a SUCCESS marks the order paid, with the bank's
+ * reference recorded against it. The exposure is one order of ironing, the shop sees the
+ * money in their own app within seconds regardless, and the alternative was confirming
+ * every single order by hand. See the upiIntentResult branch in server.js.
  *
  * Every unclear outcome is reported PENDING rather than FAILED, deliberately. A customer
  * whose money left their account must never be told the payment failed; that is the one

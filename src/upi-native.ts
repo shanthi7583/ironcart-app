@@ -5,8 +5,8 @@ import { registerPlugin, Capacitor } from '@capacitor/core';
  * statuses mean and, more importantly, what they are worth.
  *
  * Short version: SUCCESS is the payment app's word, unsigned and uncheckable, because
- * the money goes straight to the shop's own VPA and there is no API to ask. Treat it as
- * good enough to move the customer along, never as proof the shop has been paid.
+ * the money goes straight to the shop's own VPA and there is no API to ask. The shop has
+ * accepted that and marks such orders paid; the server owns that decision, not this file.
  */
 export interface UpiResult {
   /** SUCCESS only when unambiguous. Anything unclear is PENDING, never FAILED. */

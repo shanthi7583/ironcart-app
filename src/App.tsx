@@ -1492,12 +1492,15 @@ export default function App() {
   // Split out from confirmOrderPayment so the native pre-redirect path (which has to
   // persist the order before Cashfree takes over the whole page) can build the exact
   // same object without duplicating every field.
-  // upiRefOverride exists for the native Android UPI route, which gets the bank's
-  // reference back from the payment app and places the order in the same breath.
-  // Reading it from state there would read the value from before setUpiReference, and
-  // the order would go in without the one number the shop reconciles against.
-  const buildNewOrder = (cashfreeDetails?: { orderId: string }, upiRefOverride?: string) => {
-    const upiRef = (upiRefOverride ?? upiReference).trim();
+  // upiIntent carries what the Android payment app reported back. It exists because the
+  // native route places the order in the same breath as the payment, so reading the
+  // reference from state here would read the value from before setUpiReference and the
+  // order would go in without the one number the shop reconciles against.
+  const buildNewOrder = (
+    cashfreeDetails?: { orderId: string },
+    upiIntent?: { status: string; reference: string },
+  ) => {
+    const upiRef = (upiIntent?.reference ?? upiReference).trim();
     const newOrder: any = {
       id: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
       invoiceNo: `IC-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -1524,13 +1527,21 @@ export default function App() {
     if (cashfreeDetails) {
       newOrder.cashfreeOrderId = cashfreeDetails.orderId;
     }
+    // The server decides what this is worth. Sent as its own field rather than folded
+    // into paymentMethod so it cannot be confused with a gateway-verified payment.
+    if (upiIntent) {
+      newOrder.upiIntentResult = { status: upiIntent.status, reference: upiIntent.reference };
+    }
     return newOrder;
   };
 
-  const confirmOrderPayment = (cashfreeDetails?: { orderId: string }, upiRefOverride?: string) => {
+  const confirmOrderPayment = (
+    cashfreeDetails?: { orderId: string },
+    upiIntent?: { status: string; reference: string },
+  ) => {
     // isSubmittingOrder is already set by handleCheckoutSubmit before this runs (immediately
     // for COD/Wallet, or later once the Cashfree checkout modal closes) — just clear it when done.
-    submitOrder(buildNewOrder(cashfreeDetails, upiRefOverride));
+    submitOrder(buildNewOrder(cashfreeDetails, upiIntent));
   };
 
   // The native Android UPI route: hand the payment to a UPI app and get the outcome
@@ -1546,18 +1557,15 @@ export default function App() {
       const res = await Upi.pay({ uri: upiPayUri(upiDetails.id, upiDetails.payeeName, total) });
 
       if (res.status === 'SUCCESS') {
-        // Placed immediately, carrying the bank's reference, and left Pending on
-        // purpose. The status came from the payment app on this phone, unsigned, and
-        // nothing here can check it against the bank — the money goes to the shop's own
-        // VPA and there is no API to ask. The shop marks it paid once the money shows up
-        // in their app, which takes seconds. Trusting the phone instead would mean a
-        // modified device could order free ironing.
+        // Placed and marked paid, carrying the bank's reference. The server makes that
+        // call, not this line — see the upiIntentResult branch in server.js for what
+        // that confirmation is actually worth.
         setUpiReference(res.reference);
-        confirmOrderPayment(undefined, res.reference);
+        confirmOrderPayment(undefined, { status: res.status, reference: res.reference });
         triggerNotification(
           res.reference
-            ? `✅ Payment sent — reference ${res.reference}`
-            : '✅ Payment sent'
+            ? `✅ Paid — reference ${res.reference}`
+            : '✅ Paid'
         );
         return;
       }

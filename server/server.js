@@ -1774,6 +1774,26 @@ app.post('/api/orders', authMiddleware, requireRole('customer', 'admin', 'rider'
     }
     await logWalletTransaction(customerPhone, 'debit', quote.total, `Order ${newOrder.id}`);
     paymentStatus = 'Paid';
+  } else if (newOrder.upiIntentResult && String(newOrder.paymentMethod || '').startsWith('UPI')) {
+    // A UPI payment made inside the Android app, where the payment app reports its own
+    // outcome back to us (see android/.../UpiPlugin.java).
+    //
+    // THIS IS NOT VERIFIED, AND CANNOT BE. The money went straight from the customer's
+    // bank to the shop's own VPA; PressGo was never in the path and there is no API to
+    // ask whether it arrived. What arrives here is the payment app's word, relayed by
+    // the customer's own device, over an endpoint any signed-in customer can post to.
+    // Somebody determined could claim a payment they never made.
+    //
+    // Marked Paid anyway, deliberately. The alternative is the shop tapping Mark Paid on
+    // every order for ever, which is the whole thing this route exists to avoid, and the
+    // realistic exposure is one order of ironing rather than anything systemic. The shop
+    // sees the money in their own payment app within seconds either way, and can correct
+    // any order from the admin screen.
+    //
+    // Kept distinguishable on purpose: a payment confirmed here carries "(Ref: …)" from
+    // the bank, where a gateway-verified one carries "(Txn: …)". Anything the payment app
+    // was not sure about already arrives as PENDING and stays unpaid.
+    paymentStatus = newOrder.upiIntentResult.status === 'SUCCESS' ? 'Paid' : 'Pending';
   } else {
     const { cashfreeOrderId } = newOrder;
     if (cashfreeConfigured) {

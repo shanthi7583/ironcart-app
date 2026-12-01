@@ -22,7 +22,7 @@ Everything below is what we do *without* a gateway.
 
 | Route | Where | Auto-confirms? | Notes |
 | --- | --- | --- | --- |
-| Native UPI intent | Android app | **yes** | The only gateway-free automatic return |
+| Native UPI intent | Android app | **yes, marks Paid** | The only gateway-free automatic return |
 | App-picker buttons | Android browser | no | `intent://` names PhonePe / GPay / Paytm |
 | Copy the UPI ID | iOS, everything else | no | Works everywhere, two extra taps |
 | Rider's QR | rider's phone | no | Amount baked in; works on every phone |
@@ -65,8 +65,13 @@ Three things that are easy to get wrong:
    own device, and we cannot check it — the money went to a personal VPA with no API to
    query. A modified phone could claim SUCCESS.
 
-So a SUCCESS places the order and records `txnRef`, but leaves it **Pending**. The shop
-taps *Mark Paid* once the money actually shows up in their app, which takes seconds.
+A SUCCESS therefore places the order **and marks it Paid**, with `txnRef` recorded
+against it. That is a deliberate decision by the shop, not an oversight: the exposure is
+one order of ironing, the shop sees the money in their own payment app within seconds
+anyway, and the alternative was confirming every single order by hand, which is the thing
+this route exists to avoid. Such an order carries `(Ref: …)`, where a gateway-verified one
+carries `(Txn: …)`, so the two stay distinguishable in the data.
+
 Anything unclear is reported `PENDING`, never `FAILED` — telling someone whose money has
 left that their payment failed is the one error here that sends them to their bank.
 
