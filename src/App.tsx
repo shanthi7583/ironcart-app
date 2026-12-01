@@ -10,6 +10,7 @@ import {
 import { auth as firebaseAuth, RecaptchaVerifier } from './firebaseConfig'
 import { signInWithPhoneNumber, type ConfirmationResult } from 'firebase/auth'
 import { load as loadCashfree } from '@cashfreepayments/cashfree-js'
+import { Upi, nativeUpiReady } from './upi-native'
 import { Capacitor } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -1416,7 +1417,12 @@ export default function App() {
   // Split out from confirmOrderPayment so the native pre-redirect path (which has to
   // persist the order before Cashfree takes over the whole page) can build the exact
   // same object without duplicating every field.
-  const buildNewOrder = (cashfreeDetails?: { orderId: string }) => {
+  // upiRefOverride exists for the native Android UPI route, which gets the bank's
+  // reference back from the payment app and places the order in the same breath.
+  // Reading it from state there would read the value from before setUpiReference, and
+  // the order would go in without the one number the shop reconciles against.
+  const buildNewOrder = (cashfreeDetails?: { orderId: string }, upiRefOverride?: string) => {
+    const upiRef = (upiRefOverride ?? upiReference).trim();
     const newOrder: any = {
       id: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
       invoiceNo: `IC-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -1433,7 +1439,7 @@ export default function App() {
       status: 'Placed',
       paymentMethod: cashfreeDetails
         ? `${paymentMethod} (Txn: ${cashfreeDetails.orderId})`
-        : (paymentMethod === 'UPI' && upiReference.trim() ? `UPI (Ref: ${upiReference.trim()})` : paymentMethod),
+        : (paymentMethod === 'UPI' && upiRef ? `UPI (Ref: ${upiRef})` : paymentMethod),
       specialInstructions,
       createdAt: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     };
@@ -1446,10 +1452,60 @@ export default function App() {
     return newOrder;
   };
 
-  const confirmOrderPayment = (cashfreeDetails?: { orderId: string }) => {
+  const confirmOrderPayment = (cashfreeDetails?: { orderId: string }, upiRefOverride?: string) => {
     // isSubmittingOrder is already set by handleCheckoutSubmit before this runs (immediately
     // for COD/Wallet, or later once the Cashfree checkout modal closes) — just clear it when done.
-    submitOrder(buildNewOrder(cashfreeDetails));
+    submitOrder(buildNewOrder(cashfreeDetails, upiRefOverride));
+  };
+
+  // The native Android UPI route: hand the payment to a UPI app and get the outcome
+  // back. This is the only path in the whole app where the customer pays and returns
+  // automatically without a gateway, because NPCI requires the payment app to report
+  // back to the app that called it. A web page gets no such answer, which is why the
+  // browser still asks the customer to come back by hand.
+  const payWithNativeUpi = async () => {
+    if (isSubmittingOrder) return;
+    const total = confirmedQuote?.total ?? calculateTotals().total;
+    setIsSubmittingOrder(true);
+    try {
+      const res = await Upi.pay({ uri: upiPayUri(upiDetails.id, upiDetails.payeeName, total) });
+
+      if (res.status === 'SUCCESS') {
+        // Placed immediately, carrying the bank's reference, and left Pending on
+        // purpose. The status came from the payment app on this phone, unsigned, and
+        // nothing here can check it against the bank — the money goes to the shop's own
+        // VPA and there is no API to ask. The shop marks it paid once the money shows up
+        // in their app, which takes seconds. Trusting the phone instead would mean a
+        // modified device could order free ironing.
+        setUpiReference(res.reference);
+        confirmOrderPayment(undefined, res.reference);
+        triggerNotification(
+          res.reference
+            ? `✅ Payment sent — reference ${res.reference}`
+            : '✅ Payment sent'
+        );
+        return;
+      }
+
+      if (res.status === 'FAILED') {
+        customAlert('That payment did not go through. Nothing has been charged — you can try again or pick another payment method.');
+        return;
+      }
+
+      // PENDING covers a back-press, a bank still processing, and an app that simply
+      // said nothing. The customer may or may not have paid, and guessing either way is
+      // worse than asking: telling someone whose money has left that it failed is the
+      // one mistake here that sends them to their bank.
+      customAlert('We could not tell whether that payment completed. Check your UPI app — if the money has left your account, tap "Confirm & Submit Order" and the shop will match it up.');
+    } catch (e: any) {
+      if (e?.code === 'NO_UPI_APP') {
+        customAlert('No UPI app was found on this phone. Install PhonePe, Google Pay or Paytm, or choose Pay On Pickup.');
+      } else {
+        customAlert(e?.message || 'Could not open a UPI app.');
+      }
+    } finally {
+      setIsSubmittingOrder(false);
+    }
   };
 
   const handleCheckoutSubmit = () => {
@@ -1563,6 +1619,12 @@ export default function App() {
   // full-screen overlay rather than inline on the card: it is held up for somebody
   // else's camera at a doorway, often in poor light, so it needs the whole screen.
   const [collectFor, setCollectFor] = useState<string | null>(null);
+
+  // Whether this build can hand a payment to a UPI app and get the result back. Android
+  // app only, and only when a UPI app is actually installed — asked of the phone rather
+  // than assumed, so the button is never offered where it cannot work.
+  const [nativeUpi, setNativeUpi] = useState(false);
+  useEffect(() => { nativeUpiReady().then(setNativeUpi); }, []);
   const [tagSearch, setTagSearch] = useState('');
 
   // Sends the ETA, and the support number as the contact, so the customer has someone
@@ -4815,7 +4877,26 @@ export default function App() {
                           route — which works in every app, every time, for two more taps
                           — is the main action and the link is demoted into the
                           disclosure. */}
-                      {canPickUpiApp() ? (
+                      {nativeUpi ? (
+                        // The Android app. The payment app reports back, so this is the
+                        // only place in PressGo where paying and returning is one
+                        // movement: tap, pay, land back here with the order placed and
+                        // the bank's reference already attached. No gateway involved and
+                        // the money goes straight to the shop.
+                        <>
+                          <button
+                            onClick={payWithNativeUpi}
+                            disabled={isSubmittingOrder}
+                            className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-3.5 rounded-xl font-bold text-sm transition-colors"
+                          >
+                            {isSubmittingOrder ? 'Waiting for your UPI app…' : `Pay ₹${confirmedQuote?.total ?? calculateTotals().total} with UPI`}
+                          </button>
+                          <p className="text-[11px] text-gray-500 leading-snug text-center">
+                            Pick your UPI app, pay, and you&apos;ll come straight back here.
+                            Your order is placed automatically.
+                          </p>
+                        </>
+                      ) : canPickUpiApp() ? (
                         <>
                           <div className="text-[11px] font-bold text-gray-700">
                             Pay ₹{confirmedQuote?.total ?? calculateTotals().total} — tap the app you use
@@ -4873,12 +4954,17 @@ export default function App() {
                           and then closes the page has paid for an order that does not
                           exist, which is the one failure on this screen that costs real
                           money, so it stays visible while everything else folds away. */}
-                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3">
-                        <p className="text-[11px] font-bold text-amber-900 leading-snug">
-                          After paying, come back here and tap Confirm &amp; Submit Order.
-                          Paying on its own does not reach the shop.
-                        </p>
-                      </div>
+                      {/* Not on the native route, where the app gets the outcome back and
+                          places the order itself — telling that customer to come back and
+                          submit would have them place the order twice. */}
+                      {!nativeUpi && (
+                        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3">
+                          <p className="text-[11px] font-bold text-amber-900 leading-snug">
+                            After paying, come back here and tap Confirm &amp; Submit Order.
+                            Paying on its own does not reach the shop.
+                          </p>
+                        </div>
+                      )}
 
                       <details className="bg-gray-50 rounded-xl px-3 py-2">
                         <summary className="text-[11px] font-bold text-gray-700 cursor-pointer">

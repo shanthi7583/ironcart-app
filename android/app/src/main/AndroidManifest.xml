@@ -46,6 +46,20 @@
         </provider>
     </application>
 
+    <!-- Android 11 (API 30) onwards, an app cannot see what else is installed unless it
+         says what it is looking for. Without this block queryIntentActivities for a
+         upi:// intent returns an empty list on a phone with PhonePe, Google Pay and
+         Paytm all installed — the chooser comes up empty and the payment is impossible,
+         with nothing in the logs to say why. targetSdk here is 36, so this applies.
+         Declaring the intent rather than named packages keeps every UPI app eligible,
+         including ones that do not exist yet. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
