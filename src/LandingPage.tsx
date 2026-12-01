@@ -283,7 +283,7 @@ export default function LandingPage({ onGetStarted }: { onGetStarted: () => void
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <Logo compact />
           <p className="text-xs text-gray-500 text-center">
-            © 2026 PressGo. <a href="/terms.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Privacy</a>
+            © 2026 PressGo. <a href="/terms.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Privacy</a> · <a href="/refunds.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Refunds</a> · <a href="/contact.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Contact</a>
           </p>
           <div className="flex items-center gap-1.5 text-xs text-gray-500">
             <Wallet className="size-3.5" /> Support: 8 AM – 8 PM daily

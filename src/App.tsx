@@ -6425,7 +6425,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-gray-200 bg-white px-6 py-4 text-center text-xs text-gray-500">
-        <p>© 2026 PressGo. <a href="/terms.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Privacy</a></p>
+        <p>© 2026 PressGo. <a href="/terms.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Privacy</a> · <a href="/refunds.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Refunds</a> · <a href="/contact.html" target="_blank" rel="noreferrer" className="underline hover:text-blue-700">Contact</a></p>
       </footer>
 
     </div>
