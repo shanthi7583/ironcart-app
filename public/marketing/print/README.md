@@ -50,3 +50,48 @@ road.
 
 If the shop wants a larger flex banner, give the printer this same file and ask them to
 scale it — the artwork is flat colour and type, so it enlarges without falling apart.
+
+---
+
+## The rider's payment card
+
+`rider-upi-card.png` — the one the rider holds up at the door.
+
+> 4 × 6 inches. 300 dpi, 3 mm bleed. **Matt lamination** — it gets handled every day.
+
+Print a few. One lives in the delivery bag, one stays at the shop counter.
+
+### Why it exists
+
+Every way of opening a UPI app *from inside the app* has a phone it fails on. A `upi://`
+link goes to whichever app claimed the scheme, and on a real iPhone that opened an app
+which then failed outright — leaving a customer who reasonably concluded PressGo was
+broken. A printed code avoids the question entirely: the customer scans it with the app
+they already use, and no scheme handler is involved at any point. It behaves the same on
+every phone.
+
+### The amount is deliberately not in the code
+
+One card has to serve every order, so the customer types the figure. **The rider must say
+the amount out loud** — the card says to type what the rider tells you, and that only
+works if he tells them.
+
+After paying, the customer shows the rider their confirmation, and the rider taps
+**Mark Paid** on the order in the app. That sends the customer an SMS and a notification.
+
+### If the shop's UPI ID ever changes
+
+This card will be wrong, and nothing will warn you — the admin panel does not reach into
+printed paper. The address is written into `brand-tools/make-rider-upi-card.js`. Edit it
+there and regenerate:
+
+```bash
+cd brand-tools
+npm install     # first time only
+node make-rider-upi-card.js
+```
+
+The script refuses to write a card whose address is malformed, refuses one whose QR came
+back too small to print sharply, and **decodes the finished artwork** to confirm the code
+really carries the intended address. It still prints `Scan the written file yourself
+before printing a stack of them` — do that too. This one moves money.
