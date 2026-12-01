@@ -133,11 +133,16 @@ const whatsappLink = (o: Order) => {
 // reads the parameter literally — most of them do — is handed "9964466253%40ybl", which
 // is not an address at all. Only the payee name is encoded, because that one can carry
 // spaces. Everything else here is already URL-safe.
-const upiPayUri = (vpa: string, payee?: string) =>
-  `upi://pay?pa=${vpa.trim()}&pn=${encodeURIComponent((payee || '').trim() || 'PressGo')}&cu=INR`;
+const upiPayUri = (vpa: string, payee?: string, amount?: number) => {
+  // The amount belongs in the intent. Without it the customer has to read the total off
+  // one screen and type it into another, which is a step, and a chance to type the wrong
+  // number into the one field nobody checks afterwards.
+  const am = Number(amount) > 0 ? `&am=${Number(amount).toFixed(2)}` : '';
+  return `upi://pay?pa=${vpa.trim()}&pn=${encodeURIComponent((payee || '').trim() || 'PressGo')}${am}&cu=INR`;
+};
 
-const upiQrSrc = (vpa: string, size: number, payee?: string) =>
-  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa, payee))}`;
+const upiQrSrc = (vpa: string, size: number, payee?: string, amount?: number) =>
+  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(upiPayUri(vpa, payee, amount))}`;
 
 // The number written on a physical bag tag. ORD-481920 collected in three bags is
 // tagged 481920-1, 481920-2, 481920-3: the stem says whose it is, the suffix says
@@ -4676,94 +4681,98 @@ export default function App() {
                         <span>📱 Direct UPI Transfer</span>
                       </div>
                       
-                      {/* Ordered by what actually works on one phone.
-                          
-                          Tapping a upi:// link hands the payment to whichever app the
-                          phone has set as default, and that is often one that cannot
-                          finish it — WhatsApp Pay fails here with "something went wrong"
-                          and no sign that the address was fine and only the app was
-                          wrong. A web page cannot choose the app; there is no way to ask
-                          for PhonePe.
-                          
-                          So copying the ID leads: it works in every app, every time, at
-                          the cost of two more taps. The link stays because it is one tap
-                          when it works. The code is last, because a customer ordering on
-                          their phone cannot scan a code displayed on that same phone —
-                          it is there for paying from a second device, or at the shop. */}
-                      <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-col gap-2">
-                        <div className="text-[11px] font-bold text-blue-900">Pay this UPI ID</div>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 min-w-0 font-bold text-blue-700 select-all truncate bg-white rounded-lg px-2.5 py-2 border border-blue-200">
-                            {upiDetails.id}
-                          </div>
-                          <button
-                            onClick={() => {
-                              navigator.clipboard?.writeText(upiDetails.id)
-                                .then(() => triggerNotification('UPI ID copied — now open PhonePe or Google Pay'))
-                                .catch(() => customAlert('Could not copy. Press and hold the ID to select it.'));
-                            }}
-                            className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-lg"
-                          >
-                            Copy
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-blue-900/80 leading-snug">
-                          Copy it, open PhonePe or Google Pay, paste it, pay, then come back
-                          and tap <strong>Confirm &amp; Submit Order</strong>. This works in
-                          every app.
-                        </p>
-                      </div>
+                      {/* One action, and the amount filled in.
 
-                      <a 
-                        href={upiPayUri(upiDetails.id, upiDetails.payeeName)} 
-                        className="w-full bg-gray-50 hover:bg-gray-200 text-center text-gray-900 py-2.5 rounded-lg font-bold border border-gray-200 transition-colors"
+                          This screen used to offer four routes at once — copy the ID, open
+                          an app, scan a code, type a reference — because each one failed on
+                          some phone and I answered every failure by adding another option.
+                          Four ways to do a thing reads as no way to do it. So: one button,
+                          with the amount already in the intent so nobody reads a total off
+                          one screen and types it into another, and the rest kept for the
+                          customer who comes back because the button did not work.
+
+                          What the button cannot do is guarantee which app opens. A upi://
+                          link goes to whichever app the phone has set as default, and that
+                          is sometimes WhatsApp Pay, which fails with "something went wrong"
+                          and no hint that the address was fine and only the app was wrong.
+                          A web page cannot ask for PhonePe. Hence the fallback below, which
+                          works in every app at the cost of two more taps. */}
+                      <a
+                        href={upiPayUri(upiDetails.id, upiDetails.payeeName, confirmedQuote?.total ?? calculateTotals().total)}
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-center text-white py-3.5 rounded-xl font-bold text-sm transition-colors"
                       >
-                        Or try opening a UPI app
+                        Pay ₹{confirmedQuote?.total ?? calculateTotals().total} with UPI
                       </a>
-                      <p className="text-[11px] text-gray-500 leading-snug -mt-1">
-                        Your phone picks which app this opens. If it opens WhatsApp or shows
-                        an error, use the Copy button above instead.
+                      <p className="text-[11px] text-gray-500 leading-snug -mt-0.5 text-center">
+                        Opens your UPI app with the amount filled in.
                       </p>
 
                       {/* The step customers miss. Paying in another app does not place the
                           order — the money goes straight to the shop and PressGo never
                           sees it, so nothing here can know it happened. Somebody who pays
                           and then closes the page has paid for an order that does not
-                          exist. Saying so, and asking for the reference, turns an
-                          invisible step into an obvious one and gives the shop something
-                          to check against their statement. */}
-                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-col gap-2">
+                          exist, which is the one failure on this screen that costs real
+                          money, so it stays visible while everything else folds away. */}
+                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3">
                         <p className="text-[11px] font-bold text-amber-900 leading-snug">
-                          Paying does not place your order. Come back here afterwards and tap
-                          Confirm &amp; Submit Order, or the shop will never see it.
-                        </p>
-                        <input
-                          value={upiReference}
-                          onChange={e => setUpiReference(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 24))}
-                          placeholder="UPI reference number (optional)"
-                          className="bg-white border border-amber-300 rounded-lg px-2.5 py-2 text-xs text-gray-900 outline-none focus:border-amber-500"
-                        />
-                        <p className="text-[11px] text-amber-900/75 leading-snug">
-                          Your UPI app shows this after paying. Adding it here lets the shop
-                          find your payment straight away.
+                          After paying, come back here and tap Confirm &amp; Submit Order.
+                          Paying on its own does not reach the shop.
                         </p>
                       </div>
 
-                      {upiDetails.id && (
-                        <details className="bg-gray-50 rounded-xl px-3 py-2">
-                          <summary className="text-[11px] font-bold text-gray-700 cursor-pointer">Paying from another phone? Show QR code</summary>
-                          <div className="flex flex-col items-center gap-2 pt-3">
-                            <img
-                              src={upiQrSrc(upiDetails.id, 220, upiDetails.payeeName)}
-                              alt="UPI QR code"
-                              className="w-36 h-36 object-contain bg-white p-1.5 rounded-lg"
+                      <details className="bg-gray-50 rounded-xl px-3 py-2">
+                        <summary className="text-[11px] font-bold text-gray-700 cursor-pointer">
+                          Button didn't work, or paying another way?
+                        </summary>
+                        <div className="flex flex-col gap-3 pt-3">
+                          <div>
+                            <div className="text-[11px] font-bold text-gray-700 mb-1.5">Pay this UPI ID from any app</div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 min-w-0 font-bold text-blue-700 select-all truncate bg-white rounded-lg px-2.5 py-2 border border-gray-200">
+                                {upiDetails.id}
+                              </div>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(upiDetails.id)
+                                    .then(() => triggerNotification('UPI ID copied — now open PhonePe or Google Pay'))
+                                    .catch(() => customAlert('Could not copy. Press and hold the ID to select it.'));
+                                }}
+                                className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-lg"
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* A customer ordering on their phone cannot scan a code shown on
+                              that same phone. This is for a second device, or the shop. */}
+                          {upiDetails.id && (
+                            <div className="flex flex-col items-center gap-1.5">
+                              <img
+                                src={upiQrSrc(upiDetails.id, 220, upiDetails.payeeName, confirmedQuote?.total ?? calculateTotals().total)}
+                                alt="UPI QR code"
+                                className="w-32 h-32 object-contain bg-white p-1.5 rounded-lg"
+                              />
+                              <p className="text-[11px] text-gray-500 text-center leading-snug">
+                                Scan from another phone.
+                              </p>
+                            </div>
+                          )}
+
+                          <div>
+                            <input
+                              value={upiReference}
+                              onChange={e => setUpiReference(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 24))}
+                              placeholder="UPI reference number (optional)"
+                              className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-2 text-xs text-gray-900 outline-none focus:border-blue-500"
                             />
-                            <p className="text-[11px] text-gray-500 text-center leading-snug">
-                              Scan from PhonePe, Google Pay or Paytm on another phone.
+                            <p className="text-[11px] text-gray-500 leading-snug mt-1">
+                              Your UPI app shows this after paying. Adding it helps the shop
+                              find your payment.
                             </p>
                           </div>
-                        </details>
-                      )}
+                        </div>
+                      </details>
                     </div>
                   )}
 
