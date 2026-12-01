@@ -1559,6 +1559,10 @@ export default function App() {
   // Per-order bag count the rider is adjusting but hasn't saved, and the tag number the
   // shop is looking up in the admin queue.
   const [bagDraft, setBagDraft] = useState<Record<string, number>>({});
+  // Which order the rider is currently collecting for, if any. The QR goes in a
+  // full-screen overlay rather than inline on the card: it is held up for somebody
+  // else's camera at a doorway, often in poor light, so it needs the whole screen.
+  const [collectFor, setCollectFor] = useState<string | null>(null);
   const [tagSearch, setTagSearch] = useState('');
 
   // Sends the ETA, and the support number as the contact, so the customer has someone
@@ -2697,6 +2701,27 @@ export default function App() {
                               })()}
                             </div>
 
+                            {/* Collecting the money, from the rider's own phone.
+
+                                The customer scans a code on somebody else's screen with
+                                their own app, which is the one payment route that behaves
+                                identically on every phone — no upi:// link, no scheme
+                                handler, nothing for the operating system to route wrongly.
+                                The amount is already in the code, so nobody types a figure
+                                and nobody mistypes one.
+
+                                Only while the money is still owed: a card that offers to
+                                collect a payment already taken is how a customer gets
+                                charged twice. */}
+                            {order.paymentStatus === 'Pending' && upiDetails.id && (
+                              <button
+                                onClick={() => setCollectFor(order.id)}
+                                className="bg-emerald-700 hover:bg-emerald-800 text-white text-[12px] font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5"
+                              >
+                                Collect ₹{order.total} — show QR
+                              </button>
+                            )}
+
                             {/* Appears once the order reaches a step the customer cares
                                 about, and stays until it moves on, so a message missed in
                                 the moment can still be sent from the doorstep. */}
@@ -2734,6 +2759,70 @@ export default function App() {
                         ))
                       )}
                     </div>
+
+                    {/* The collection screen: one order's code, filling the phone.
+
+                        Rendered once for whichever order is being collected rather than
+                        per card, so only one can ever be open and there is no question
+                        which amount is on screen. */}
+                    {collectFor && (() => {
+                      const o = orders.find(x => x.id === collectFor);
+                      if (!o) return null;
+                      return (
+                        <div
+                          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+                          onClick={() => setCollectFor(null)}
+                        >
+                          <div
+                            className="bg-white rounded-3xl p-5 w-full max-w-sm flex flex-col items-center gap-3"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            <div className="text-[12px] font-bold text-gray-500 uppercase tracking-wide">{o.id}</div>
+                            <div className="text-4xl font-extrabold text-gray-900 tabular-nums">₹{o.total}</div>
+
+                            {/* White, padded, and large. A code rendered small or on a
+                                tinted panel is one the customer's camera gives up on,
+                                and they are scanning at arm's length in a corridor. */}
+                            <img
+                              src={upiQrSrc(upiDetails.id, 420, upiDetails.payeeName, o.total)}
+                              alt={`Scan to pay ₹${o.total}`}
+                              className="w-60 h-60 object-contain bg-white p-2 rounded-xl border border-gray-200"
+                            />
+
+                            <div className="text-center">
+                              {upiDetails.payeeName && (
+                                <div className="text-sm font-bold text-gray-900">{upiDetails.payeeName}</div>
+                              )}
+                              <div className="text-[12px] text-gray-500 select-all">{upiDetails.id}</div>
+                            </div>
+
+                            <p className="text-[12px] text-gray-600 text-center leading-snug">
+                              Ask the customer to scan this with any UPI app.
+                              The amount is already filled in.
+                            </p>
+
+                            {/* Behind a confirm: this tells the customer by SMS that their
+                                payment is in, so a mis-tap at a doorway is a message the
+                                shop cannot take back. */}
+                            <button
+                              onClick={() => customConfirm(
+                                `Has ₹${o.total} actually arrived in your UPI app? The customer will be told their payment is confirmed.`,
+                                () => { markOrderPaid(o.id); setCollectFor(null); }
+                              )}
+                              className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-xl text-sm"
+                            >
+                              Payment received
+                            </button>
+                            <button
+                              onClick={() => setCollectFor(null)}
+                              className="w-full bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold py-2.5 rounded-xl text-[12px]"
+                            >
+                              Close
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : !currentCustomer ? (
                   <div className={`flex-1 flex flex-col gap-6 w-full max-w-lg mx-auto ${authStep === 'welcome' ? 'justify-start' : 'justify-center'}`}>
